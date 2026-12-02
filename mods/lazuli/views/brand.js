@@ -5,24 +5,17 @@
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { props, settings, window as appWindow } from "herdr";
+import { props, window as appWindow } from "herdr";
 import { t } from "../core/i18n.js";
 import { tokens } from "../ui/tokens.js";
 import { ViewRoot, Logo, IconButton } from "../ui/kit.js";
-import { sidebarNarrow, togglePalette, toggleSidebar } from "./shell/actions.js";
+import { LIGHTS_CLEAR, sidebarNarrow, togglePalette, toggleSidebar, zoom } from "./shell/actions.js";
 
 // macOS draws the traffic lights in screen points at `"traffic_lights": [12, 16]` (layouts/lazuli.json) and Herdr's
 // zoom leaves them alone, while this row's px follow the zoom (H/AGENTS.md, settings.json). The row's left inset and
 // middle are set in screen points and divided by the zoom, so it stays clear of the buttons at any zoom.
-const LIGHTS_CLEAR = 76; // the third button ends at 65 pt, then 11 pt of air
 const LIGHTS_MIDDLE = 24; // the buttons' 16 pt tall frames start 16 pt down
 const ROW_HEIGHT = 46; // the brand block, px (layouts/lazuli.json)
-
-/** Herdr's zoom (settings.json `zoom`, 0.5 to 3). */
-function zoom() {
-  const z = settings().zoom;
-  return typeof z === "number" && z > 0 ? z : 1;
-}
 
 export default class Brand {
   constructor(name) {

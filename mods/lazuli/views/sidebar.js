@@ -19,7 +19,7 @@ import { activeChild, showCenter } from "../sys/bus.js";
 import { t } from "../core/i18n.js";
 import { tokens } from "../ui/tokens.js";
 import { ViewRoot, Text, Icon, IconButton, Kbd, Count, Row, SectionHeader, StatusDot, withTooltip } from "../ui/kit.js";
-import { openMenu, openSettings, sidebarNarrow, togglePalette, toggleSidebar } from "./shell/actions.js";
+import { fitRail, openMenu, openSettings, sidebarNarrow, togglePalette, toggleSidebar } from "./shell/actions.js";
 import { pinItems } from "./shell/menus.js";
 import { SpaceTree } from "./shell/spaces.js";
 
@@ -269,6 +269,7 @@ export default class Sidebar {
       .items_center()
       .py(6)
       .gap(2)
+      .on_size_change(() => !this.preview && fitRail())
       .when(lights, (e) => e.child(IconButton("rail-unfold", "sidebar", t("shell.brand.unfold"), { onClick: () => !this.preview && toggleSidebar() })))
       .child(IconButton("rail-search", "search", t("shell.sidebar.search"), { tooltip: `${t("shell.sidebar.search")}  ⇧⌘P`, onClick: () => !this.preview && togglePalette() }))
       .children(
