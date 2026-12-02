@@ -16,7 +16,7 @@
 //   {kind: "peek", terminal}              Herdr's peek over the tab
 //   {kind: "unpin-app", app}              takes a pinned app out of the sidebar
 
-import { agents, closeOverlay, exec, hc, notify, openOverlay, run, setShared, shared, terminals, window as appWindow } from "herdr";
+import { agents, closeOverlay, exec, hc, notify, openOverlay, run, setShared, settings, shared, terminals, window as appWindow } from "herdr";
 import { MOD } from "../../sys/state.js";
 import { layoutNode, showCenter } from "../../sys/bus.js";
 import * as store from "../../sys/store.js";
@@ -116,13 +116,33 @@ export function sidebarWidth() {
 /** The sidebar draws its compact rail below 160 px (H/AGENTS.md Layouts). */
 export const sidebarNarrow = () => sidebarWidth() < 160;
 
-/** Folds the sidebar to its rail (76 px on macOS, room for the traffic lights), or back to its width. */
+/** Herdr's zoom (settings.json `zoom`, 0.5 to 3). */
+export function zoom() {
+  const z = settings().zoom;
+  return typeof z === "number" && z > 0 ? z : 1;
+}
+
+/** Screen points the macOS traffic lights take from the window's left edge, with air: the third button ends at
+ *  65 pt. Herdr's zoom leaves the buttons alone while layout px follow it, so a px inset is this over `zoom()`. */
+export const LIGHTS_CLEAR = 76;
+
+/** The rail's width in px: room for the traffic lights at this zoom on macOS, else 44. */
+export function railWidth() {
+  return appWindow()?.platform === "macos" ? Math.ceil(LIGHTS_CLEAR / zoom()) : 44;
+}
+
+/** Folds the sidebar to its rail (`railWidth()`), or back to its width. */
 export function toggleSidebar() {
   const narrow = sidebarNarrow();
   if (!narrow) setShared("sidebar.width", sidebarWidth());
   setShared("sidebar.collapsed", !narrow);
   const back = shared("sidebar.width");
-  run("layout.resize", { id: "sidebar", px: narrow ? (typeof back === "number" && back >= 160 ? back : 268) : appWindow()?.platform === "macos" ? 76 : 44 });
+  run("layout.resize", { id: "sidebar", px: narrow ? (typeof back === "number" && back >= 160 ? back : 268) : railWidth() });
+}
+
+/** Keeps a folded sidebar at `railWidth()` when the zoom changes (the rail calls it as its size changes). */
+export function fitRail() {
+  if (sidebarNarrow() && sidebarWidth() !== railWidth()) run("layout.resize", { id: "sidebar", px: railWidth() });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
