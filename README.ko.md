@@ -45,8 +45,10 @@ lazuli는 [cockpit](https://github.com/quaresc/cockpit)에서 생성한 포크�
 - **Review.** 포커스한 에이전트의 저장소를 diff로 봅니다. 범위는 커밋하지 않은 변경, 기준 브랜치와 비교한 이 브랜치,
   그리고 풀 리퀘스트 중에서 고릅니다. 줄마다 댓글을 달아 메시지 하나로 에이전트에게 보내거나, 변경을 단계별로 풀어 주는
   AI 워크스루를 읽습니다.
-- **Files.** 포커스한 패널의 폴더를 git 표시와 함께 트리로 보여 줍니다. 새 파일, 새 폴더, 이름 바꾸기, 확인을 거치는
-  삭제가 있고, 파일을 누르면 가운데 탭으로 열립니다.
+- **Files.** 포커스한 패널의 폴더를 git 표시와 함께 트리로 보여 주고, 줄마다 종류 아이콘을 붙입니다. 파일은 이름이나
+  확장자로(모르면 빈 문서 모양), 폴더는 안에 든 것(저장소, Java·Node·Rust·Go·Python·Swift 등의 프로젝트)이나 잘 알려진
+  이름(`src`, `tests`, `docs` 등)으로 정합니다. 새 파일, 새 폴더, 이름 바꾸기, 확인을 거치는 삭제가 있고, 줄을 끌어
+  폴더에 놓으면 그 폴더로 옮깁니다(이미 있는 것을 덮어쓰지 않음). 파일을 누르면 가운데 탭으로 열립니다.
 - **Changes.** Herdr에 들어 있는 `changes` 모드입니다.
 - **호출 트리.** 누가 누구를 시작했는지 실시간으로 보여 줍니다. OMP 세션마다 그 아래에 작업 하위 에이전트가, 터미널 아래에는
   그 터미널이 연 `hc` 자식 터미널이 붙습니다. 행을 열면 작업, 공유 컨텍스트, 결과가 나오고, "기록 열기"로 하위 에이전트의
@@ -348,8 +350,10 @@ Review의 `gh`, 세션 찾기)이 그 머신에서 실행됩니다.
   `mv`, `rm`, `find … -delete`(30일 넘은 빌드). 대체 경로: Poppler의 `pdftocairo`, `pdfinfo`, `pdftotext`, `stat`(PDF의
   크기와 시각), 페이지 캐시를 300 MB 아래로 유지하는 `find`, `stat`, `rm`. "미리보기 앱으로 열기"에는 `open -a Preview`.
 - Files 패널(`sh -c`): 새 폴더 `mkdir`, 이름 바꾸기 `mkdir`, `rmdir`, `mv`(`mv --version`이 되면 `mv -T`, 아니면 `perl`),
-  `link`, `readlink`, `ln -s`, `rm`, 삭제 `/usr/bin/trash -s`(있을 때), 없으면 `rm`, 폴더 안 개수 세기 `find`, `head`, `wc`.
-  목록과 새 파일은 셸만 씁니다. 그 밖에 `test -x /usr/bin/trash`, Windows 폴더 목록에는 `powershell`.
+  `link`, `readlink`, `ln -s`, `rm`, 옮기기는 같은 명령에 `cd -P`/`pwd -P`(폴더를 자기 안으로 옮기지 않게)와 `stat`(다른
+  파일 시스템으로 옮기지 않게), 삭제 `/usr/bin/trash -s`(있을 때), 없으면 `rm`, 폴더 안 개수 세기 `find`, `head`, `wc`.
+  목록(프로젝트 폴더를 알아보는 표지 파일 확인 포함)과 새 파일은 셸만 씁니다. 그 밖에 `test -x /usr/bin/trash`,
+  Windows 폴더 목록에는 `powershell`.
 - 파일 탭: `test -w`(쓰기 가능 여부), `head -c`(1 MiB가 넘는 파일의 앞부분), `wc`, `tr`, `file -b`(정보 카드),
   `sips -g pixelWidth -g pixelHeight`(그림 크기), 그림을 이미지 캐시로 복사할 때 `wc`, `tr`, `shasum -a 1`, `cut`, `mkdir`,
   `cp`, `mv`, 빠르게 열기에 `git ls-files`나 `find`와 `head`, "기본 앱으로 열기"에 `open <file>`.
@@ -514,8 +518,11 @@ macOS와 Tailscale만 지원하며, [Deno](https://deno.com) 2.9 이상이 필�
   Mac에 있는 것만 됩니다. 실패한 답의 이유는 Hermes가 그것을 `❌` 줄이나 `[ERROR]` 기록으로 남길 때만 보이고, 그렇지 않으면
   대화에는 답 없이 응답이 끝났다고만 나옵니다.
 - **Files 패널:** 폴더마다 500개, 모두 합쳐 5,000개까지 보여 줍니다. `/usr/bin/trash`가 없으면 삭제는 되돌릴 수 없고,
-  확인 창에도 그렇게 나옵니다. **빠르게 열기**는 파일을 20,000개까지(git 밖에서는 `find`로 깊이 6까지) 모아 가장 잘 맞는
-  50개를 보여 줍니다.
+  확인 창에도 그렇게 나옵니다. 옮기기는 마우스로 끌어서(또는 `files:move`) 하며 키보드로 옮기는 방법은 없고, 다른
+  파일 시스템으로는 링크만 옮길 수 있습니다(파일과 폴더는 거부). macOS에서는 시스템이 권한을 묻는 폴더(홈의 Desktop,
+  Documents, Downloads, Pictures, Movies, Music, Library, `~/Library` 안의 모든 것, `/Volumes`의 볼륨) 안을 들여다보지
+  않으므로, 이 폴더들은 프로젝트 아이콘 없이 기본 또는 이름별 폴더 아이콘으로 보입니다. **빠르게 열기**는 파일을
+  20,000개까지(git 밖에서는 `find`로 깊이 6까지) 모아 가장 잘 맞는 50개를 보여 줍니다.
 - **herdr-relay 기기**에서는 읽기 전용입니다(위 참고).
 
 ## 제거

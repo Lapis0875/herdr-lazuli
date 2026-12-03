@@ -45,8 +45,11 @@ part of it. A one-time migration brings your to-do list, routines, sidebar pins 
 - **Review.** The focused agent's repository as a diff: uncommitted changes, the branch against its base, or its pull
   request. Comment on lines and send every comment to the agent as one message, or read an AI walkthrough of the
   changes in steps.
-- **Files.** The focused pane's folder as a tree with git marks; new file, new folder, rename, and delete behind a
-  confirm. A click opens the file in a center tab.
+- **Files.** The focused pane's folder as a tree with git marks and a kind icon on every row: a file's by its name or
+  extension (a plain page otherwise), a folder's by what it holds (a repository, a Java, Node, Rust, Go, Python, Swift
+  or other project) or by a well-known name (`src`, `tests`, `docs`, …). New file, new folder, rename, delete behind a
+  confirm, and drag a row onto a folder to move it there (never over anything already there). A click opens the file
+  in a center tab.
 - **Changes.** Herdr's own `changes` mod.
 - **Call tree.** Who started whom: each OMP session with its task subagents nested under it, and `hc` child terminals
   under the terminal that started them, live. A row opens its task, shared context and result; "Open Transcript"
@@ -360,9 +363,10 @@ panel's listing, file reads, quick open, `git`, Review's `gh`, the session looku
   `pdftocairo`, `pdfinfo` and `pdftotext`, `stat` (a PDF's size and time), and `find`, `stat` and `rm` to keep its
   page cache under 300 MB. `open -a Preview` for "Open in Preview".
 - Files panel, through `sh -c`: new folder `mkdir`; rename `mkdir`, `rmdir`, `mv` (`mv -T` where `mv --version`
-  works, else `perl`), `link`, `readlink`, `ln -s`, `rm`; delete `/usr/bin/trash -s` where it exists, else `rm`;
-  counting a folder's contents `find`, `head`, `wc`. Listing and new file use the shell alone. Also
-  `test -x /usr/bin/trash`, and `powershell` to list a folder on Windows.
+  works, else `perl`), `link`, `readlink`, `ln -s`, `rm`; move the same, plus `cd -P`/`pwd -P` (a folder never goes
+  inside itself) and `stat` (nor onto another file system); delete `/usr/bin/trash -s` where it exists, else `rm`;
+  counting a folder's contents `find`, `head`, `wc`. Listing (with the marker files that tell a project folder) and
+  new file use the shell alone. Also `test -x /usr/bin/trash`, and `powershell` to list a folder on Windows.
 - File tabs: `test -w` (writable), `head -c` (the start of a file over 1 MiB), `wc`, `tr` and `file -b` (the info
   card), `sips -g pixelWidth -g pixelHeight` (a picture's size), `wc`, `tr`, `shasum -a 1`, `cut`, `mkdir`, `cp` and
   `mv` (copying a picture into the image cache), `git ls-files` or `find` with `head` (quick open), `open <file>`
@@ -531,7 +535,11 @@ chip says so. Devices never show the chip.
   folder at a time, on this Mac only. A failed reply shows Hermes's reason only when Hermes logs it as a `❌` line or an
   `[ERROR]` record; otherwise the chat says the turn ended without a reply.
 - **Files panel:** 500 entries a folder and 5,000 in all. Without `/usr/bin/trash` a delete is permanent, and the
-  confirm says so. **Quick open** lists at most 20,000 files (outside git, `find` to depth 6) and shows the best 50.
+  confirm says so. Moving is by mouse drag (or `files:move`), with no keyboard move; only a link moves to another file
+  system (a file or folder there is refused). On macOS the tree never looks inside a folder the system guards behind a
+  permission prompt (Desktop, Documents, Downloads, Pictures, Movies, Music and Library in your home, anything in
+  `~/Library`, the volumes in `/Volumes`), so those show a plain or named folder icon, never a project's.
+  **Quick open** lists at most 20,000 files (outside git, `find` to depth 6) and shows the best 50.
 - **herdr-relay devices** are read-only (above).
 
 ## Uninstall

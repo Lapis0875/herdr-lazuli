@@ -9,16 +9,29 @@
 //                name). A folder's new name is first made as an empty folder, then the folder is renamed onto it
 //                in one rename(2) (GNU mv -T, else perl). A change of letter case alone on a case-insensitive
 //                volume renames in place.
+//   move:        into another folder, keeping its name, by the rename steps above (the name there is taken first:
+//                the link, or the empty folder renamed onto), so nothing already there is ever replaced; a taken
+//                name says so. A folder into itself or anything inside it is refused (compared by physical path, so
+//                a link leading inside counts too), and so is anything but a link onto another file system (rename(2)
+//                and link cannot cross one, and GNU mv would copy a folder instead); a link moves as a link, its
+//                target text unchanged. Open file tabs follow, as after a rename.
 //   delete:      macOS's /usr/bin/trash (the Trash keeps it), else rm (gone for good). The confirm is bound to what
 //                the entry was when it opened (lstat: kind, device and inode, a link's target), checked again
 //                right before. Trash takes it from its own place (Put Back works). rm first moves it (`mv -n`) into
 //                a fresh holding folder beside it, checks that what arrived there is that same entry, and only then
 //                removes it; anything else goes back to its name. A folder goes with everything in it; a link (to a
 //                folder too) goes alone.
+// Listing also tells, for each folder, which of the FOLDER_MARKERS of core/file-icons.js sit directly inside it (a
+// repository, a package manifest), so the tree can mark project folders. On macOS it never looks inside a folder the
+// system guards behind a permission prompt (Desktop, Documents, Downloads, Pictures, Movies, Music and Library in the
+// home folder, anything in ~/Library, the volumes in /Volumes): those are listed as folders without markers, so the
+// tree raises no prompt it did not raise before.
 // Remote spaces are read-only (DESIGN B10): only listing runs there.
 
 import { randomUUID } from "crypto";
 import { exec, window as appWindow } from "herdr";
+import { FOLDER_MARKERS } from "../core/file-icons.js";
+import { basename } from "../core/paths.js";
 import * as filetabs from "../sys/filetabs.js";
 
 /** Entries listed per folder, and in all. */
@@ -33,6 +46,9 @@ const CHANGED = 20;
 // The delete could not make its holding folder; a moved entry could not go back to its taken name.
 const NO_HOLD = 22;
 const STRANDED = 23;
+// A move refused: a folder into itself or anything inside it; anything but a link onto another file system.
+const INSIDE = 24;
+const DEVICE = 25;
 // Counting what a folder holds stops here: past it the confirm says "more than".
 const COUNT_LIMIT = 10000;
 // A whole tree can take a while to remove; exec allows at most 10 minutes.
@@ -52,6 +68,22 @@ const RENAME = [
   'if [ -e "$2" ] || [ -L "$2" ]; then if [ "$3" = case ] && [ "$1" -ef "$2" ]; then exec mv -- "$1" "$2"; fi; exit 17; fi',
   'if [ -L "$1" ]; then t=$(readlink -- "$1") && ln -s -- "$t" "$2"; else link -- "$1" "$2"; fi || { if [ -e "$2" ] || [ -L "$2" ]; then exit 17; fi; exit 1; }',
   'rm -- "$1" && exit 0; if [ "$1" -ef "$2" ]; then rm -- "$2"; fi; exit 1',
+].join("\n");
+// $1 the entry, $2 its new path (its name inside $4), $3 "" (never a change of case alone), $4 the folder it goes
+// into. The entry or that folder gone (or not a folder) is MISSING. A real folder going into itself or anything
+// inside it, by physical path (`cd -P`, `pwd -P`), is INSIDE. Anything but a link going onto another file system is
+// DEVICE: rename(2) and link cannot cross one, and GNU mv would quietly copy a folder instead. A device that cannot
+// be read, or that stat gives as anything but one number (GNU stat -f is file-system mode), is unknown and left to
+// the rename steps to fail on. Then the rename steps put it there.
+const MOVE = [
+  `{ [ -e "$1" ] || [ -L "$1" ]; } && [ -d "$4" ] || exit ${MISSING}`,
+  'dev() { v=$(stat -c %d -- "$1" 2>/dev/null || stat -f %d -- "$1" 2>/dev/null); case "$v" in ""|*[!0-9]*) v=;; esac; printf %s "$v"; }',
+  'if [ -d "$1" ] && [ ! -L "$1" ]; then',
+  '  src=$(cd -P -- "$1" && pwd -P) && dst=$(cd -P -- "$4" && pwd -P) || exit 1',
+  `  case "$dst/" in "\${src%/}"/*) exit ${INSIDE};; esac`,
+  "fi",
+  `if [ ! -L "$1" ]; then a=$(dev "$1"); b=$(dev "$4/."); [ -z "$a" ] || [ -z "$b" ] || [ "$a" = "$b" ] || exit ${DEVICE}; fi`,
+  RENAME,
 ].join("\n");
 // `ident <path>` sets k (link | dir | file), i (device:inode, never following a link) and t (a link's target), or
 // fails when the path is gone. GNU stat first (`-c`); BSD stat reads `-f` (on GNU `-f` means the file system).
@@ -95,7 +127,37 @@ const COUNT = [
   `[ -d "$1" ] && [ ! -L "$1" ] || exit ${MISSING}`,
   `{ find "$1" -mindepth 1 2>/dev/null; echo "status:$?"; } | awk -v max=${COUNT_LIMIT} '/^status:/ { s = substr($0, 8); next } { n++; if (n > max) { print "more"; exit } } END { if (n > max) exit; if (s != "0") print "fail"; else print n + 0 }'`,
 ].join("\n");
-const LIST = `n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=\${p##*/}; [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\\0%s\\0" "$kind" "$name"; n=$((n+1)); [ "$n" -gt ${PER_FOLDER} ] && break; done; test -d "$1"`;
+// $1 the folder, then the marker names. Each entry prints two NUL-ended fields: its kind, "d" for a folder (a link
+// to one too) or "f" for anything else, a folder's followed by "/" and each marker present directly inside it, in
+// the order given (`d/.git/package.json`; "/" is never part of a name); then its name. `.git` itself is left out,
+// it stops past PER_FOLDER entries, and the exit says whether $1 is a folder. On macOS (by `uname` on whichever
+// machine lists) a child the system guards behind a permission prompt is listed as a folder without looking inside
+// it: Desktop, Documents, Downloads, Pictures, Movies, Music and Library when $1 is the home folder, every child when
+// $1 is ~/Library or below it, or /Volumes. $1 and $HOME are compared by physical path (`cd -P`, `pwd -P`; a
+// trailing "/" or a link to either still counts); without $HOME there is no home rule.
+const LIST = [
+  "d=$1; shift; n=0; guard=",
+  'if [ "$(uname 2>/dev/null)" = Darwin ]; then',
+  '  pd=$(cd -P -- "$d" 2>/dev/null && pwd -P); ph=',
+  '  [ -n "${HOME:-}" ] && ph=$(cd -P -- "$HOME" 2>/dev/null && pwd -P)',
+  '  if [ "$pd" = /Volumes ]; then guard=all',
+  '  elif [ -n "$pd" ] && [ -n "$ph" ]; then',
+  '    case "$pd/" in "$ph/Library/"*) guard=all;; esac',
+  '    [ "$pd" = "$ph" ] && guard=home',
+  "  fi",
+  "fi",
+  'for p in "$d"/* "$d"/.[!.]* "$d"/..?*; do',
+  '  [ -e "$p" ] || [ -L "$p" ] || continue',
+  '  name=${p##*/}; [ "$name" = .git ] && continue',
+  '  if [ -d "$p" ]; then kind=d',
+  '    case "$guard:$name" in all:*|home:Desktop|home:Documents|home:Downloads|home:Pictures|home:Movies|home:Music|home:Library) ;;',
+  '    *) for m in "$@"; do if [ -e "$p/$m" ] || [ -L "$p/$m" ]; then kind="$kind/$m"; fi; done;; esac',
+  "  else kind=f; fi",
+  "  printf '%s\\0%s\\0' \"$kind\" \"$name\"",
+  `  n=$((n+1)); [ "$n" -gt ${PER_FOLDER} ] && break`,
+  "done",
+  'test -d "$d"',
+].join("\n");
 
 const said = (e) => String(e?.message ?? e).replace(/^`herdr\.\w+`:\s*/, "");
 
@@ -108,7 +170,7 @@ export function reason(r) {
   return line ? line.replace(/^(lazuli-files|ln|link|rm|mv|mkdir|rmdir|readlink)(: line \d+)?:\s*/, "") : `exit ${r.code}`;
 }
 
-/** {ok, stdout} | {taken} | {missing} | {changed} | {failed: why} from one script run. */
+/** {ok, stdout} | {taken} | {missing} | {changed} | {inside} | {device} | {failed: why} from one script run. */
 async function run(script, args, on, timeout) {
   let r;
   try {
@@ -120,6 +182,8 @@ async function run(script, args, on, timeout) {
   if (r.code === TAKEN) return { taken: true };
   if (r.code === MISSING) return { missing: true };
   if (r.code === CHANGED) return { changed: true };
+  if (r.code === INSIDE) return { inside: true };
+  if (r.code === DEVICE) return { device: true };
   if (r.code === STRANDED) return { stranded: r.stdout.trim() };
   return { failed: reason(r) };
 }
@@ -135,16 +199,30 @@ export async function renameEntry(from, to, on) {
   const a = from.split("/").pop();
   const b = to.split("/").pop();
   const r = await run(RENAME, [from, to, a !== b && a.toLowerCase() === b.toLowerCase() ? "case" : ""], on);
-  // Open file tabs on the file (or anything under the folder) follow it to its new name.
-  if (r.ok) {
-    try {
-      const n = filetabs.renamed?.(from, to, { on: on ?? null });
-      if (n) console.log(`[lazuli/files] rename moved ${n} file tab(s)`);
-    } catch (e) {
-      console.log(`[lazuli/files] tab rename failed: ${e?.message ?? e}`);
-    }
-  }
+  if (r.ok) follow("rename", from, to, on);
   return r;
+}
+
+/** Moves the file or folder `from` into the folder `intoDir`, keeping its name, never over anything already there:
+ *  `{ok, to}` (its new path), or, with nothing moved, `{taken}`, `{missing}` (it is gone, or `intoDir` is gone or no
+ *  folder), `{inside}` (a folder into itself or anything inside it), `{device}` (anything but a link onto another
+ *  file system), or `{failed}`. */
+export async function moveEntry(from, intoDir, on) {
+  const to = `${intoDir.replace(/\/+$/, "")}/${basename(from)}`;
+  const r = await run(MOVE, [from, to, "", intoDir], on);
+  if (!r.ok) return r;
+  follow("move", from, to, on);
+  return { ok: true, to };
+}
+
+/** Open file tabs on the file (or anything under the folder) follow it from `from` to `to`. */
+function follow(op, from, to, on) {
+  try {
+    const n = filetabs.renamed?.(from, to, { on: on ?? null });
+    if (n) console.log(`[lazuli/files] ${op} moved ${n} file tab(s)`);
+  } catch (e) {
+    console.log(`[lazuli/files] tab ${op} failed: ${e?.message ?? e}`);
+  }
 }
 
 /** What `abs` is now, without following a link: `{kind: "link" | "dir" | "file", id: "dev:ino", target}`, or
@@ -195,15 +273,17 @@ async function windowsDirectory(path, on) {
   );
   if (r.code !== 0) throw new Error(r.stderr || path);
   const out = JSON.parse(r.stdout || "[]");
-  return Array.isArray(out) ? out : [out];
+  return (Array.isArray(out) ? out : [out]).map((e) => ({ ...e, markers: [] }));
 }
 
-/** A folder's entries `{name, dir}` (at most PER_FOLDER + 1, `.git` left out), unsorted. Throws when unreadable. */
+/** A folder's entries `{name, dir, markers}` (at most PER_FOLDER + 1, `.git` left out), unsorted; `markers` are the
+ *  FOLDER_MARKERS (core/file-icons.js) directly inside a folder, in that order (none for a file, nor on Windows).
+ *  Throws when unreadable. */
 export async function directory(path, on) {
   if (!on && appWindow()?.platform === "windows") return windowsDirectory(path, on);
   let r;
   try {
-    r = await exec("sh", ["-c", LIST, "lazuli-files", path], { on });
+    r = await exec("sh", ["-c", LIST, "lazuli-files", path, ...FOLDER_MARKERS], { on });
   } catch (e) {
     if (on && String(e).includes("program not found")) return windowsDirectory(path, on);
     throw new Error(said(e));
@@ -211,7 +291,10 @@ export async function directory(path, on) {
   if (r.code !== 0) throw new Error(r.stderr.trim() || path);
   const fields = r.stdout.split("\0");
   const out = [];
-  for (let i = 0; i + 1 < fields.length; i += 2) out.push({ name: fields[i + 1], dir: fields[i] === "d" });
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const [kind, ...markers] = fields[i].split("/");
+    out.push({ name: fields[i + 1], dir: kind === "d", markers });
+  }
   return out;
 }
 

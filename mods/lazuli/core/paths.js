@@ -1,5 +1,6 @@
 // File kinds and the modes each one offers (DESIGN B3, B10), path normalization and the dedupe key of
-// a file tab, tab names with their markers, name rules for new files, and the read-only rules (B4).
+// a file tab, tab names with their markers, name rules for new files, when a move in the Files tree is
+// refused, and the read-only rules (B4).
 // Pure: no herdr imports.
 
 /** Over this many characters a file opens read-only, cut to this length (B4). */
@@ -152,6 +153,20 @@ export function invalidName(name, siblings) {
   if (n === "." || n === "..") return "dots";
   if (n.includes("/")) return "slash";
   if (Array.isArray(siblings) && siblings.includes(n)) return "taken";
+  return null;
+}
+
+/** Why moving the entry at `path` into the folder `into` is refused, or null when it is fine. Both are
+ *  relative to the tree's folder ("a/b.txt"; "" for its top level). The first of: inside (`into` is the
+ *  entry or below it), same (`into` already holds it), taken (`names`, what `into` lists, has its name;
+ *  null when unknown). */
+export function moveRefusal(path, into, names = null) {
+  const p = str(path);
+  const to = str(into);
+  if (to === p || to.startsWith(`${p}/`)) return "inside";
+  const at = p.lastIndexOf("/");
+  if ((at < 0 ? "" : p.slice(0, at)) === to) return "same";
+  if (Array.isArray(names) && names.includes(p.slice(at + 1))) return "taken";
   return null;
 }
 

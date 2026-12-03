@@ -132,7 +132,12 @@ The full licence text is in `LICENSES/Apache-2.0.txt`.
   more for the Assistant screen (`at-sign.svg`, `brain.svg`, `folder-open.svg`, `folder-x.svg`, `laptop.svg`,
   `navigation.svg`, `paperclip.svg`, `square-slash.svg`) were taken from Lucide for its prototype
   (`docs/mockups/assistant/icons-new/`) and copied with the same paths, in the file layout of the rest of the set;
-  `tablet-smartphone.svg` (the herdr-relay chip) was taken from `lucide-static` 1.82.0.
+  `tablet-smartphone.svg` (the herdr-relay chip) was taken from `lucide-static` 1.82.0; 30 more for the Files panel's
+  kind icons were taken from `lucide-static` 1.87.0 under their Lucide names: `file-archive`, `file-badge`, `file-box`,
+  `file-braces`, `file-check`, `file-cog`, `file-database`, `file-digit`, `file-image`, `file-key`, `file-lock`,
+  `file-minus`, `file-music`, `file-play`, `file-spreadsheet`, `file-terminal`, `file-type`, `folder-archive`,
+  `folder-bookmark`, `folder-check`, `folder-code`, `folder-cog`, `folder-down`, `folder-git-2`, `folder-input`,
+  `folder-kanban`, `folder-key`, `folder-lock`, `folder-output`, `folder-root`.
 - In this repository: every icon in `mods/lazuli/ui/icons/` except `sidebar.svg` (Herdr's, above), drawn with a stroke
   width of 1.75; a few under other file names (for example, `external.svg` is Lucide's `external-link`).
 - The licence, with the MIT License of the icons Lucide derives from Feather (© 2013-present Cole Bemis), is in
