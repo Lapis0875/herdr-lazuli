@@ -4,14 +4,31 @@
 // marks (M U A D C) with a dot on folders holding changes, 500 entries a folder and 5,000 in all. A click opens the
 // file in a center tab of the followed space as its preview tab; a double click opens it as a normal tab. The file
 // of the focused file tab is highlighted; a file shown in the space's preview tab carries an eye.
+//   Icons:   every row has a kind icon after its chevron (core/file-icons.js has the rules): a file's by its
+//            well-known name or its extension, else a plain page; a folder's by what sits directly inside it (a
+//            repository, a project's manifest: core/file-icons.js FOLDER_MARKERS, which files-ops.js looks for),
+//            else by its well-known name (src, tests, docs, …), else open or closed. The root row's follows the
+//            same rules; a project folder's icon names the project on hover.
 //   Files:   new file and new folder in the header (the top level) and on a folder's row (inside it), rename and
 //            delete on every row (shown while the pointer is on it). A name is typed where it will be (⏎ makes it,
 //            esc cancels) and refused, with why, when empty, `.`/`..`, holding a /, or taken. A delete always stops
 //            at a confirm whose default is Cancel (⏎ and esc cancel, only its own button deletes); on this Mac it
 //            goes to the Trash, else it is gone for good, and for a folder the confirm counts what goes with it.
-//   Remote:  a space on another machine is listed read-only (B10): no new, rename or delete.
-// A focus on a file tab keeps the folder in view when the file is inside it. A preview copy lists once and opens
-// nothing.
+//   Move:    a row dragged (once the pointer moves DRAG_PX with the button down, so clicks and keys stay as they
+//            were) onto a folder's row goes into that folder; onto a file's row, into that file's folder; onto
+//            the root row or the space below the rows, to the top level. A folder that refuses it (the entry
+//            itself or below it, or a name already taken there: core/paths.js moveRefusal) shows the no-drop
+//            cursor and a release there does nothing, like a release on its own folder or outside the tree, or
+//            esc. A closed folder held under the pointer for SPRING_MS opens. The line under the tree says where
+//            a release puts it, or why not, and the entry's ghost (its kind icon and name, panels/files-ghost.js)
+//            follows the pointer: a nested view of its own, given each new place as props, so the tree itself is
+//            drawn again only when the drop place changes, never for a pointer move. These decisions, and
+//            DRAG_PX and SPRING_MS, are core/files-drag.js's. files-ops.js moveEntry never moves over anything;
+//            the folder it went into opens to show it. Not while a name field, a delete confirm or another
+//            operation is open.
+//   Remote:  a space on another machine is listed read-only (B10): no new, rename, delete or move.
+// A focus on a file tab keeps the folder in view when the file is inside it. A preview copy lists once and opens,
+// changes and moves nothing.
 //
 // `scope: "assistant"` (the Assistant's side column, K8; `block` names its layout block): the folder is the Assistant's
 // from the settings, whatever has focus, and shows once this window is known to be the Mac (on a relay device, with
@@ -20,35 +37,58 @@
 // `lazuli.assistant:attach:<path from the folder>`.
 //
 // Commands (palette, keys, `herdr-app do`, while the panel shows): `files:new[:<folder>]`, `files:mkdir[:<folder>]`,
-// `files:rename:<path>`, `files:delete:<path>`, `files:input:type:<name>`, `files:input:submit`,
-// `files:input:cancel`, `files:confirm:delete`, `files:confirm:cancel`, `files:collapse`; paths from the folder.
+// `files:rename:<path>`, `files:delete:<path>`, `files:move:<JSON [path, into]>` (a drop of `path` into the folder
+// `into`, "" for the top level or a listed folder: `files:move:["src/a.txt","lib"]`; anything else, malformed JSON
+// too, is ignored),
+// `files:input:type:<name>`, `files:input:submit`, `files:input:cancel`, `files:confirm:delete`,
+// `files:confirm:cancel`, `files:collapse`; paths from the folder.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState } from "gpui-base";
 import { props, home, checking, watchFolder, focused, panes, terminals, spaces, run } from "herdr";
 import { t } from "../core/i18n.js";
-import { tokens } from "../ui/tokens.js";
+import { folderIcon, fileIcon, FOLDER_MARKERS } from "../core/file-icons.js";
+import {
+  SPRING_MS, startsDrag, placeKey, dropInto, springFolder, dropVerdict, topTint, parentOf, movedTo, moveFailure, ghostAt,
+} from "../core/files-drag.js";
+import { tokens, withAlpha } from "../ui/tokens.js";
 import { ViewRoot, Text, Icon, IconButton, Spacer, trackFocus } from "../ui/kit.js";
 import { context, open as openFile, registry } from "../sys/filetabs.js";
 import { settings } from "../sys/store.js";
 import { showCenter } from "../sys/bus.js";
 import { invalidName, tilde, dirname, kindOf } from "../core/paths.js";
 import {
-  PER_FOLDER, TOTAL, directory, gitMarks, createFile, createFolder, renameEntry, identify, deleteEntry, folderContents, trashes, canOperate,
+  PER_FOLDER, TOTAL, directory, gitMarks, createFile, createFolder, renameEntry, moveEntry, identify, deleteEntry, folderContents, trashes,
+  canOperate,
 } from "./files-ops.js";
-import { DeleteConfirm, FailedNotice } from "./panels/files-parts.js";
-import { treeRows } from "./panels/files-rows.js";
+import { DeleteConfirm, FailedNotice, MoveStatus, kindColor, projectLabel } from "./panels/files-parts.js";
+import FilesGhost from "./panels/files-ghost.js";
+import { treeRows, fieldLook } from "./panels/files-rows.js";
 import { blockShown } from "./panels/common.js";
 import { probeHost, hostLocal, snapshotMode } from "./apps/snapshot.js";
 
 const REFRESH_MS = 10000;
 const HOST_MS = 2000;
+// The top level's two drop places (core/files-drag.js): the root row and the space below the rows.
+const ROOT = Object.freeze({ kind: "root" });
+const END = Object.freeze({ kind: "end" });
 
 /** The space a click in the Assistant's tree opens in: the active one, or null. */
 const activeSpace = () => (spaces() ?? []).find((s) => s.active)?.id ?? null;
 
 /** `p` after `from` became `to`: unchanged when neither `from` nor under it; null when `to` is null (deleted). */
 const moved = (p, from, to) => (p === from ? to : p.startsWith(`${from}/`) ? (to === null ? null : `${to}${p.slice(from.length)}`) : p);
+
+/** `files:move:`'s argument, the JSON `[path, into]`; `[null, null]` (moves nothing) when it is anything else. */
+function moveArgs(text) {
+  try {
+    const a = JSON.parse(text);
+    if (Array.isArray(a) && a.length === 2 && typeof a[0] === "string" && typeof a[1] === "string") return a;
+  } catch {
+    // Malformed: ignored.
+  }
+  return [null, null];
+}
 
 export default class FilesTree {
   constructor(name) {
@@ -74,8 +114,16 @@ export default class FilesTree {
     this.stale = false;
     this.selected = null; // the focused file tab's file (absolute)
     this.space = null;
-    this.edit = null; // {kind: "new" | "rename", dir, folder, path, name, error, busy}
+    this.edit = null; // {kind: "new" | "rename", dir, folder, path, name, error, busy, look}
     this.ask = null; // {path, abs, on, trash, dir, contents, busy}
+    this.pressed = null; // a left press on a row that may become a drag: {path, x, y}
+    this.drag = null; // {path, hover, into}: the dragged entry, the drop place under the pointer and its folder
+    this.dragged = false; // the press became a drag: its row's click must not open or toggle it
+    this.springTask = null;
+    this.moving = null; // {path, into} while a move runs
+    // The dragged entry's ghost: its own retained view, moved by props (panels/files-ghost.js); its last props.
+    this.ghost = this.preview ? null : cx.new(FilesGhost, { shown: false });
+    this.ghostProps = null;
     this.failed = null;
     this.hover = null;
     this.trashCheck = null;
@@ -84,8 +132,12 @@ export default class FilesTree {
     this.inputFocus = trackFocus(this.input);
     this.input.on("submit", (_e, cx) => this.submit(cx));
     this.input.on("change", (_e, cx) => {
-      if (!this.edit?.error) return;
-      this.edit.error = null;
+      const e = this.edit;
+      if (!e) return;
+      // The field's icon follows the name as it is typed: redraw when it changes (or a refusal goes).
+      const look = fieldLook(this);
+      if (!e.error && e.look === `${look.icon} ${look.tone}`) return;
+      e.error = null;
       cx.notify();
     });
     this.follow();
@@ -109,6 +161,7 @@ export default class FilesTree {
     this.closed = true;
     this.watch?.cancel();
     this.input.release();
+    this.ghost?.release();
   }
 
   focus() {
@@ -188,6 +241,13 @@ export default class FilesTree {
     this.stale = false;
     this.edit = null;
     this.ask = null;
+    this.pressed = null;
+    // A drag ends here too, maybe while drawing: the ghost goes with it, unmounted below (render), not given props.
+    this.drag = null;
+    this.ghostProps = null;
+    this.springTask?.cancel();
+    this.springTask = null;
+    this.moving = null;
     this.failed = null;
     return true;
   }
@@ -327,7 +387,7 @@ export default class FilesTree {
   }
 
   busy() {
-    return Boolean(this.edit?.busy || this.ask?.busy);
+    return Boolean(this.edit?.busy || this.ask?.busy || this.moving);
   }
 
   entry(path) {
@@ -500,6 +560,180 @@ export default class FilesTree {
     for (const p of [...this.pending]) if (moved(p, from, to) !== p) this.pending.delete(p);
   }
 
+  // ---------------------------------------------------------------------------------------------------------------
+  // Move by drag, and `files:move`. A press on a row only arms a drag; it starts once the pointer has moved DRAG_PX
+  // with the button still down. Each drop place (a row, the root row, the space below the rows) says when the
+  // pointer is over it (`over`) and when it leaves (`out`); a release anywhere in the window drops or cancels. What
+  // each of those decides is core/files-drag.js's; this side keeps the state and runs the move.
+
+  /** Whether a row can be dragged now: where rename and delete can run, and not while a name field, a confirm or
+   *  another operation is open. */
+  canMove() {
+    return this.ops() && !this.busy() && !this.edit && !this.ask;
+  }
+
+  /** A left press on the row of `path`: arms a drag of it. */
+  press(path, e) {
+    this.dragged = false;
+    const at = e?.position;
+    this.pressed = at && this.canMove() ? { path, x: at.x, y: at.y } : null;
+  }
+
+  /** Any pointer move in the window: past DRAG_PX the armed press becomes a drag; during a drag only the ghost
+   *  follows the pointer, by its own props (the tree is not drawn again for a move); a move with the button up (it
+   *  was released outside the window) ends both. */
+  pointer(e, cx) {
+    const p = this.pressed;
+    if (!p && !this.drag) return;
+    if (e?.pressed_button !== "left") return this.endDrag(cx);
+    if (this.drag) return this.moveGhost(e.local_position);
+    if (!startsDrag(p, e.position)) return;
+    this.pressed = null;
+    const listed = this.entry(p.path);
+    if (!this.canMove() || !listed) return;
+    this.drag = { path: p.path, hover: null, into: null };
+    this.dragged = true;
+    this.showGhost(p.path, listed, e.local_position);
+    // `hover` keeps following the pointer (files-rows.js): the drag hides the row actions, and they show again on
+    // the row the pointer is on when it ends.
+    // esc reaches key() from here, wherever the keys were.
+    this.handle.focus();
+    cx.notify();
+  }
+
+  /** The ghost of the entry at `path` (`listed`, its listing) at the pointer `point` (against the root): its row's
+   *  kind icon, in the row's open state, and its name. */
+  showGhost(path, listed, point) {
+    const at = ghostAt(point);
+    if (!this.ghost || !at) return;
+    const look = listed.dir ? folderIcon(listed.name, { open: this.folders.has(path), markers: listed.markers }) : fileIcon(listed.name);
+    this.ghostProps = { shown: true, icon: look.icon, tone: look.tone, name: listed.name, ...at };
+    this.ghost.set_props(this.ghostProps);
+  }
+
+  /** The ghost follows the pointer `point`: new props only when it moves a whole pixel (core/files-drag.js ghostAt),
+   *  which rebuild the ghost's view alone. */
+  moveGhost(point) {
+    const g = this.ghostProps;
+    const at = g ? ghostAt(point, g) : null;
+    if (!at) return;
+    this.ghostProps = { ...g, ...at };
+    this.ghost.set_props(this.ghostProps);
+  }
+
+  /** The pointer over drop place `place` (core/files-drag.js: `{kind: "row", path, dir, open}`, ROOT or END): the
+   *  folder it takes the drag into, and a closed folder there opens after SPRING_MS. */
+  over(place, cx) {
+    const d = this.drag;
+    const key = placeKey(place);
+    if (!d || d.hover === key) return;
+    d.hover = key;
+    d.into = dropInto(d.path, place);
+    this.springTask?.cancel();
+    this.springTask = null;
+    const spring = springFolder(d.path, place);
+    if (spring !== null) {
+      this.springTask = cx.timer.after(SPRING_MS, (cx) => {
+        this.springTask = null;
+        if (this.drag === d && d.hover === key && !this.folders.has(spring)) this.toggle(spring, cx);
+      });
+    }
+    cx.notify();
+  }
+
+  /** The pointer left drop place `place`. */
+  out(place, cx) {
+    const d = this.drag;
+    if (!d || d.hover !== placeKey(place)) return;
+    d.hover = null;
+    d.into = null;
+    this.springTask?.cancel();
+    this.springTask = null;
+    cx.notify();
+  }
+
+  /** What a release would do with the drag (core/files-drag.js dropVerdict: `{into, why, droppable, refused}`), or
+   *  null over no drop place. */
+  dropAt() {
+    const d = this.drag;
+    return d ? dropVerdict(d.path, d.into, d.into === null ? null : this.namesIn(d.into)) : null;
+  }
+
+  /** The names listed in folder `path` ("" the top level), or null when it is not read. */
+  namesIn(path) {
+    return this.entries.get(path)?.map((e) => e.name) ?? null;
+  }
+
+  /** A left release anywhere in the window: the drag goes into the folder under the pointer when that folder takes
+   *  it; anywhere else (its own folder, a refusing one, outside the tree) nothing moves. */
+  release(cx) {
+    const d = this.drag;
+    const at = this.dropAt();
+    this.endDrag(cx);
+    if (d && at?.droppable) this.move(d.path, at.into, cx);
+  }
+
+  /** Ends the press or drag without moving anything (esc, a release, a context change), and hides the ghost. */
+  endDrag(cx) {
+    this.pressed = null;
+    this.springTask?.cancel();
+    this.springTask = null;
+    if (!this.drag) return;
+    this.drag = null;
+    if (this.ghostProps) {
+      this.ghostProps = null;
+      this.ghost.set_props({ shown: false });
+    }
+    cx.notify();
+  }
+
+  /** Moves the entry at `path` into the folder `into` ("" the top level), both from the folder in view: a drop, or
+   *  `files:move`. `path` must be a listed entry and `into` "" or a listed folder (as startNew asks), so `..`, a
+   *  file or a path not in view moves nothing. A refused move (moveRefusal: into itself, where it already is, a name
+   *  taken there) does nothing, as a drop there would. After it the folder it went into opens to show it. */
+  move(path, into, cx) {
+    const listed = typeof path === "string" && typeof into === "string" ? this.entry(path) : null;
+    if (!listed || (into !== "" && !this.entry(into)?.dir)) return;
+    if (!this.canMove() || !dropVerdict(path, into, this.namesIn(into)).droppable) return;
+    const ctx = this.context;
+    const from = parentOf(path);
+    const to = movedTo(path, into);
+    const m = { path, into };
+    this.moving = m;
+    this.failed = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let r;
+      try {
+        r = await moveEntry(`${ctx.cwd}/${path}`, into ? `${ctx.cwd}/${into}` : ctx.cwd, ctx.on);
+      } catch (e) {
+        r = { failed: String(e?.message ?? e) };
+      }
+      if (this.moving === m) this.moving = null;
+      if (r.ok) {
+        this.remember(ctx, path, to);
+        if (listed.dir && this.current(ctx)) this.retarget(path, to);
+      }
+      if (this.current(ctx)) {
+        if (r.ok) this.reveal(into);
+        else {
+          const why = moveFailure(r);
+          this.failed = t("files.failed.move", { why: why.key ? t(why.key) : why.text });
+        }
+        await this.loadFolder(from, ctx).catch(() => {});
+        await this.loadFolder(into, ctx).catch(() => {});
+        this.reread(cx);
+      }
+      cx.notify();
+    });
+  }
+
+  /** Opens folder `path` and every folder above it ("" the top level: nothing to open). */
+  reveal(path) {
+    const parts = path ? path.split("/") : [];
+    for (let i = 1; i <= parts.length; i++) this.folders.add(parts.slice(0, i).join("/"));
+  }
+
   command(c, cx) {
     if (typeof c !== "string" || !c.startsWith("files:")) return;
     const rest = (prefix) => c.slice(prefix.length);
@@ -509,6 +743,7 @@ export default class FilesTree {
     else if (c.startsWith("files:mkdir:")) this.startNew(rest("files:mkdir:"), cx, true);
     else if (c.startsWith("files:rename:")) this.startRename(rest("files:rename:"), cx);
     else if (c.startsWith("files:delete:")) this.startDelete(rest("files:delete:"), cx);
+    else if (c.startsWith("files:move:")) this.move(...moveArgs(rest("files:move:")), cx);
     else if (c.startsWith("files:input:type:")) this.type(rest("files:input:type:"));
     else if (c === "files:input:submit") this.submit(cx);
     else if (c === "files:input:cancel") this.cancelEdit(cx);
@@ -520,6 +755,10 @@ export default class FilesTree {
 
   key(e, cx) {
     if (e.keystroke !== "escape" && e.keystroke !== "enter") return false;
+    if (this.drag && e.keystroke === "escape") {
+      this.endDrag(cx);
+      return true;
+    }
     if (this.ask) {
       // The confirm's default is Cancel: ⏎ and esc both keep the file.
       this.cancelDelete(cx);
@@ -543,11 +782,19 @@ export default class FilesTree {
       .on_key_down((e, cx) => {
         if (this.key(e, cx)) cx.stop_propagation();
       })
+      // Move by drag: a press armed on a row becomes a drag here, and a left release anywhere ends it.
+      .when(this.ops(), (e) =>
+        e.on_window_mouse_move((ev, cx) => this.pointer(ev, cx)).on_window_mouse_up("left", (_ev, cx) => this.release(cx)),
+      )
       .child(this.head(k))
       .when(Boolean(this.context?.cwd), (e) => e.child(this.rootRow(k)))
       .when(Boolean(this.ask), (e) => e.child(DeleteConfirm(this, k)))
       .when(!this.ask && Boolean(this.failed), (e) => e.child(FailedNotice(this)))
-      .child(this.tree(k));
+      .child(this.tree(k))
+      .when(Boolean(this.drag), (e) => e.child(MoveStatus(this, k)))
+      // The ghost, over everything, from the root's top left corner (its props place it from there); mounted only
+      // while a drag runs, so a drag that place() ends while drawing takes it along.
+      .when(Boolean(this.drag && this.ghost), (e) => e.child(div().absolute().top(0).left(0).child(this.ghost)));
   }
 
   head(k) {
@@ -571,9 +818,26 @@ export default class FilesTree {
       .child(IconButton("files-collapse", "chevrons-down-up", t("files.collapse"), { disabled: !this.folders.size, onClick: (_e, cx) => this.collapse(cx) }));
   }
 
+  /** The folder in view by name ("/" for the root of the disk). */
+  rootName() {
+    const cwd = this.context?.cwd ?? "";
+    return cwd === "/" ? "/" : cwd.split("/").pop() || cwd;
+  }
+
+  /** What sits directly inside the folder in view, as core/file-icons.js FOLDER_MARKERS: from its own listing, and a
+   *  repository when git names a branch (the listing leaves `.git` out). */
+  rootMarkers() {
+    const names = new Set((this.entries.get("") ?? []).map((e) => e.name));
+    return FOLDER_MARKERS.filter((m) => (m === ".git" ? Boolean(this.branch) : names.has(m)));
+  }
+
+  /** The folder in view: its kind icon (core/file-icons.js, open), name, a remote's read-only note and the branch.
+   *  While a row is dragged it is the top level's drop place. */
   rootRow(k) {
     const { cwd, on } = this.context;
-    const name = cwd === "/" ? "/" : cwd.split("/").pop() || cwd;
+    const look = folderIcon(this.rootName(), { open: true, markers: this.rootMarkers() });
+    const at = this.dropAt();
+    const refused = this.drag?.hover === placeKey(ROOT) && Boolean(at?.refused);
     return h_flex()
       .id("files-root-row")
       .h(34)
@@ -581,9 +845,16 @@ export default class FilesTree {
       .px(12)
       .gap(7)
       .items_center()
-      .tooltip([tilde(cwd, home()), on].filter(Boolean).join(" · "))
-      .child(Icon(this.branch ? "folder-git" : "folder", { size: 13, color: k.text.secondary }))
-      .child(Text(name, { size: "sm", weight: "semibold", truncate: true }).flex_shrink_1())
+      .tooltip([tilde(cwd, home()), on, projectLabel(look)].filter(Boolean).join(" · "))
+      .when(topTint(at), (e) => e.bg(withAlpha(k.accent, 0.16)))
+      .when(Boolean(this.drag), (e) => e.on_mouse_move((_e, cx) => this.over(ROOT, cx)))
+      .when(Boolean(this.drag) && refused, (e) => e.cursor_no_drop())
+      .when(Boolean(this.drag) && !refused, (e) => e.cursor_grabbing())
+      .on_hover((hovered, cx) => {
+        if (!hovered) this.out(ROOT, cx);
+      })
+      .child(Icon(look.icon, { size: k.icon.sm, color: kindColor(look.tone, k) }))
+      .child(Text(this.rootName(), { size: "sm", weight: "semibold", truncate: true }).flex_shrink_1())
       .child(Spacer())
       .when(Boolean(on), (e) => e.child(Text(t("files.readOnly", { machine: on }), { size: "xs", tone: "tertiary", nowrap: true })))
       .when(Boolean(this.branch), (e) =>
@@ -609,6 +880,7 @@ export default class FilesTree {
     const rows = treeRows(this, k);
     const naming = this.edit?.kind === "new" && this.edit.folder === "";
     const idle = this.error ?? (this.loading ? t("files.reading") : this.context?.cwd ? t("files.empty") : this.noFolder());
+    const at = this.dropAt();
     return v_flex()
       .id("files-tree")
       .flex_1()
@@ -618,9 +890,28 @@ export default class FilesTree {
       .overflow_y_scrollbar()
       .role("tree")
       .accessibility_label(t("files.title"))
+      // A drag bound for the top level tints the whole tree, the root row most.
+      .when(topTint(at), (e) => e.bg(withAlpha(k.accent, 0.05)))
+      .when(Boolean(this.drag), (e) => e.cursor_grabbing())
       .children(rows)
       .when(Boolean(this.error) || (!naming && !this.entries.get("")?.length), (e) => e.child(Text(idle, { size: "sm", tone: "tertiary" }).p(8)))
-      .when(this.limited, (e) => e.child(Text(t("files.limited", { folder: PER_FOLDER, total: TOTAL.toLocaleString() }), { size: "xs", tone: "tertiary" }).p(8)));
+      .when(this.limited, (e) => e.child(Text(t("files.limited", { folder: PER_FOLDER, total: TOTAL.toLocaleString() }), { size: "xs", tone: "tertiary" }).p(8)))
+      .when(this.ops() && Boolean(this.context?.cwd), (e) => e.child(this.dropEnd(k)));
+  }
+
+  /** The space below the rows (at least a row high): the top level's drop place while a row is dragged. */
+  dropEnd(k) {
+    const at = this.dropAt();
+    const refused = this.drag?.hover === placeKey(END) && Boolean(at?.refused);
+    return div()
+      .id("files-drop-end")
+      .flex_1()
+      .min_h(k.row.sm)
+      .when(Boolean(this.drag), (e) => e.on_mouse_move((_e, cx) => this.over(END, cx)))
+      .when(refused, (e) => e.cursor_no_drop())
+      .on_hover((hovered, cx) => {
+        if (!hovered) this.out(END, cx);
+      });
   }
 
   /** Why no folder shows: the panel's own words, or the scoped tree's note. */

@@ -1,18 +1,27 @@
 // The Files panel's rows (views/files-tree.js): folders and files depth-first under their open folders, with the
-// chevron, the git mark (a dot on a folder holding changes), the eye of the space's preview tab, the actions shown
-// while the pointer is on a row, and the name field where a new entry or a renamed one goes.
+// chevron (an empty one on a file, so names align), the kind icon (core/file-icons.js: by name, and for a folder
+// by what sits directly inside it), the git mark (a dot on a folder holding changes), the eye of the space's
+// preview tab, the actions shown while the pointer is on a row, and the name field where a new entry or a renamed
+// one goes. While a row is dragged (files-tree.js, "Move by drag") the rows draw the drag as core/files-drag.js
+// decides it: the dragged entry and what is under it lifted (dimmed), the folder a release would put it in tinted
+// with what it holds, and the no-drop cursor over a folder that refuses it.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { spaces } from "herdr";
 import { t } from "../../core/i18n.js";
+import { fileIcon, folderIcon } from "../../core/file-icons.js";
+import { placeKey, lifted, rowTint } from "../../core/files-drag.js";
 import { withAlpha } from "../../ui/tokens.js";
 import { Text, Icon, IconButton, Row, TextInput } from "../../ui/kit.js";
 import { registry } from "../../sys/filetabs.js";
 import { TOTAL } from "../files-ops.js";
-import { markColor } from "./files-parts.js";
+import { markColor, KindIcon } from "./files-parts.js";
 
-const INDENT = 14;
+// A level's indent equals the chevron and its gap, so a child's chevron sits under its folder's icon.
+const CHEVRON = 14;
+const CHEVRON_GAP = 2;
+const INDENT = CHEVRON + CHEVRON_GAP;
 const RANK = { C: 5, D: 4, M: 3, A: 2, U: 1 };
 
 /** The folders holding changes, by relative path, each with its strongest mark. */
@@ -41,31 +50,43 @@ function previewFiles(view) {
   return out;
 }
 
-/** The name field: a new entry's first row in its folder, or a renamed one's own row; why a name was refused below. */
+/** The name field's kind icon, for the name typed so far: what the entry would look like with it (a renamed
+ *  folder keeps its open state and what is inside it). */
+export function fieldLook(view) {
+  const e = view.edit;
+  const name = view.input.value();
+  if (!e.dir) return fileIcon(name);
+  const renamed = e.kind === "rename" ? view.entry(e.path) : null;
+  return folderIcon(name, { open: Boolean(renamed) && view.folders.has(e.path), markers: renamed?.markers ?? [] });
+}
+
+/** The name field: a new entry's first row in its folder, or a renamed one's own row; why a name was refused below.
+ *  Its icon follows the name as it is typed (`look` lets files-tree.js redraw only when the icon changes). */
 function fieldRow(view, k, depth) {
   const e = view.edit;
-  const icon = e.kind === "new" ? (e.dir ? "folder-plus" : "file-plus") : e.dir ? "folder" : "file-text";
+  const look = fieldLook(view);
+  e.look = `${look.icon} ${look.tone}`;
   const verb = t(e.kind === "rename" ? "files.field.rename" : e.dir ? "files.field.mkdir" : "files.field.create");
   const hint = e.error ?? (e.busy ? t("files.field.busy") : t("files.field.hint", { verb }));
   return v_flex()
     .id("files-field")
     .flex_none()
     .py(3)
-    .pl(8 + depth * INDENT + 19)
+    .pl(8 + depth * INDENT + CHEVRON + CHEVRON_GAP)
     .pr(4)
     .gap(3)
     .child(
       h_flex()
         .gap(4)
         .items_center()
-        .child(Icon(icon, { size: 13, color: k.text.secondary }))
+        .child(KindIcon(look, k))
         .child(TextInput(view.input, { id: "files-name", focused: view.inputFocus.focused, invalid: Boolean(e.error), a11y: verb }).flex_1())
         .child(IconButton("files-field-ok", "check", verb, { disabled: e.busy, onClick: (_e, cx) => view.submit(cx) }))
         .child(IconButton("files-field-cancel", "x", t("common.cancel"), { disabled: e.busy, onClick: (_e, cx) => view.cancelEdit(cx) })),
     )
     .child(
       h_flex()
-        .pl(17)
+        .pl(k.icon.sm + 4)
         .gap(4)
         .items_center()
         .when(Boolean(e.error), (x) => x.role("alert").child(Icon("circle-x", { size: 12, color: k.state.error })))
@@ -112,7 +133,13 @@ function rows(view, k, prefix, depth, out, ctx) {
     const open = view.folders.has(path);
     const markOf = entry.dir ? ctx.folderMarks.get(path) ?? null : view.marks[abs] ?? null;
     const id = `files-row-${path}`;
+    // This row as a drop place (core/files-drag.js): a folder's takes the drag in, a file's into its folder.
+    const place = { kind: "row", path, dir: entry.dir, open };
     const asked = view.ask?.path === path;
+    const selected = !entry.dir && view.selected === abs;
+    const drag = ctx.drag;
+    const tint = rowTint(path, ctx.verdict);
+    const refused = Boolean(drag) && drag.hover === placeKey(place) && Boolean(ctx.verdict?.refused);
     const trailing = [
       ...(!entry.dir && ctx.previews.has(abs) ? [div().id(`${id}-preview`).flex_none().tooltip(t("files.previewTab")).child(Icon("eye", { size: 13, color: k.text.tertiary }))] : []),
       ...(ctx.ops && (asked || view.hover === id) ? rowActions(view, entry, path) : []),
@@ -121,34 +148,53 @@ function rows(view, k, prefix, depth, out, ctx) {
         : []),
     ];
     const chevron = h_flex()
-      .w(14)
-      .h(14)
+      .w(CHEVRON)
+      .h(CHEVRON)
       .flex_none()
       .items_center()
       .justify_center()
       .text_color(k.text.tertiary)
       .when(entry.dir, (e) => e.child(Icon(open ? "chevron-down" : "chevron-right", { size: 12 })));
+    const look = entry.dir ? folderIcon(entry.name, { open, markers: entry.markers }) : fileIcon(entry.name);
     out.push(
       Row(id, {
         label: entry.name,
-        leading: chevron,
+        leading: h_flex().flex_none().gap(CHEVRON_GAP).items_center().child(chevron).child(KindIcon(look, k, `${id}-kind`)),
         size: "sm",
         tone: "primary",
         indent: depth * INDENT,
-        selected: !entry.dir && view.selected === abs,
+        selected,
         trailing,
         tooltip: asked || entry.name.length < 32 ? undefined : entry.name,
-        onClick: (e, cx) => {
-          if (entry.dir) view.toggle(path, cx);
-          else view.openPath(path, (e?.click_count ?? 1) >= 2);
-          cx.notify();
-        },
       })
         .gap(5)
         .role("tree_item")
         .aria_level(depth + 1)
         .tab_index(0)
         .focus((s) => s.bg(k.bg.hover))
+        // Row's click and hover are drawn here, not by Row: a drag turns the hover fill off (the drop tint must show
+        // under the pointer), and a press that became a drag never also opens or toggles its row.
+        .on_click((e, cx) => {
+          if (view.dragged) {
+            view.dragged = false;
+            return;
+          }
+          if (entry.dir) view.toggle(path, cx);
+          else view.openPath(path, (e?.click_count ?? 1) >= 2);
+          cx.notify();
+        })
+        .on_mouse_down("left", (e) => view.press(path, e))
+        .when(!drag, (e) => e.cursor_pointer().hover((s) => s.bg(selected ? k.bg.selected : k.bg.hover).text_color(k.text.primary)))
+        .when(Boolean(drag) && refused, (e) => e.cursor_no_drop())
+        .when(Boolean(drag) && !refused, (e) => e.cursor_grabbing())
+        // Over a folder the drag goes into it, over a file into the file's folder; a closed folder held under
+        // the pointer opens (core/files-drag.js SPRING_MS).
+        .when(Boolean(drag), (e) =>
+          e.on_mouse_move((_e, cx) => {
+            view.hover = id;
+            view.over(place, cx);
+          }),
+        )
         .on_key_down((e, cx) => {
           if (e.keystroke !== "enter" && e.keystroke !== "space" && e.keystroke !== "cmd-enter") return;
           cx.stop_propagation();
@@ -157,11 +203,17 @@ function rows(view, k, prefix, depth, out, ctx) {
           cx.notify();
         })
         .when(asked, (e) => e.bg(withAlpha(k.state.error, 0.12)))
+        .when(tint === "into", (e) => e.bg(withAlpha(k.accent, 0.16)))
+        .when(tint === "under", (e) => e.bg(withAlpha(k.accent, 0.07)))
+        .when(lifted(path, ctx.lift), (e) => e.opacity(0.45))
+        // `hover` follows the pointer during a drag too, without a redraw: the drag hides the actions, and they show
+        // at once on the row the pointer is on when it ends (endDrag redraws).
         .on_hover((hovered, cx) => {
+          if (!hovered) view.out(place, cx);
           const next = hovered ? id : view.hover === id ? null : view.hover;
           if (next === view.hover) return;
           view.hover = next;
-          cx.notify();
+          if (!view.drag) cx.notify();
         }),
     );
     if (entry.dir && open) rows(view, k, path, depth + 1, out, ctx);
@@ -169,9 +221,19 @@ function rows(view, k, prefix, depth, out, ctx) {
   return out;
 }
 
-/** Every drawn row of the folder in view (at most TOTAL), depth-first. */
+/** Every drawn row of the folder in view (at most TOTAL), depth-first. While a row is dragged (or its move runs)
+ *  it and what is under it are lifted; the folder a release would put it in is tinted (`into`) with its rows
+ *  (`under`); the top level tints the tree itself (files-tree.js). */
 export function treeRows(view, k) {
   if (!view.context?.cwd) return [];
-  const ctx = { folderMarks: folderMarks(view), previews: previewFiles(view), ops: view.ops() && !view.busy() };
+  const drag = view.drag;
+  const ctx = {
+    folderMarks: folderMarks(view),
+    previews: previewFiles(view),
+    ops: view.ops() && !view.busy() && !drag,
+    drag,
+    verdict: view.dropAt(),
+    lift: drag?.path ?? view.moving?.path ?? null,
+  };
   return rows(view, k, "", 0, [], ctx);
 }

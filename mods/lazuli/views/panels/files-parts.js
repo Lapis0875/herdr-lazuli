@@ -1,11 +1,36 @@
-// Parts of the Files panel (views/files-tree.js): the delete confirm, the failed-operation notice, and the colors
-// of git marks (DESIGN A3; behavior of lh-files.js `askNotice`).
+// Parts of the Files panel (views/files-tree.js): the delete confirm, the failed-operation notice, the colors
+// of git marks (DESIGN A3; behavior of lh-files.js `askNotice`), the rows' kind icons in their colors
+// (core/file-icons.js), and the line that says where a dragged row goes.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { t } from "../../core/i18n.js";
 import { withAlpha } from "../../ui/tokens.js";
 import { Text, Icon, Button, Banner } from "../../ui/kit.js";
+
+// A tone's slot in the theme's terminal palette (tokens().ansi): every theme tunes these six to read on its
+// own background, light or dark.
+const HUES = Object.freeze({ red: 1, green: 2, yellow: 3, blue: 4, magenta: 5, cyan: 6 });
+
+/** A kind icon's color for a core/file-icons.js tone: a palette hue, tertiary text for muted, secondary text for
+ *  neutral (and for a hue the theme lacks). */
+export function kindColor(tone, k) {
+  if (tone === "muted") return k.text.tertiary;
+  return k.ansi[HUES[tone]] ?? k.text.secondary;
+}
+
+/** What a folder's icon stands for, for its tooltip: the project kind, then "Git repository"; "" for neither. */
+export function projectLabel(look) {
+  return [look.project ? t(`files.project.${look.project}`) : null, look.repo ? t("files.project.git") : null].filter(Boolean).join(" · ");
+}
+
+/** A row's kind icon (decorative: the row's label names it). A project or repository folder's icon, given an
+ *  `id`, tells which on hover. */
+export function KindIcon(look, k, id = null) {
+  const icon = Icon(look.icon, { size: k.icon.sm, color: kindColor(look.tone, k) });
+  const label = id ? projectLabel(look) : "";
+  return label ? div().id(id).flex_none().tooltip(label).child(icon) : icon;
+}
 
 /** A git mark's color: M working, U and A done (new), D and C error. */
 export function markColor(mark, k) {
@@ -85,4 +110,32 @@ export function FailedNotice(view) {
       dismissLabel: t("common.close"),
     }),
   );
+}
+
+/** While a row is dragged, under the tree: where a release would put it (accent), why the folder under the pointer
+ *  refuses it (warning: a folder into itself, or the name taken there), or, over no folder (or its own, or the one
+ *  already holding it), what to do; and that esc cancels. `view.dropAt()` is core/files-drag.js dropVerdict's. */
+export function MoveStatus(view, k) {
+  const path = view.drag.path;
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const at = view.dropAt();
+  const refused = Boolean(at?.refused);
+  const go = Boolean(at?.droppable);
+  const folder = at ? at.into || view.rootName() : "";
+  const text = refused ? t(`files.move.${at.why}`, { name, folder }) : go ? t("files.move.into", { name, folder }) : t("files.move.hint", { name });
+  return h_flex()
+    .id("files-move")
+    .flex_none()
+    .min_h(32)
+    .px(12)
+    .py(6)
+    .gap(8)
+    .items_center()
+    .border_t_1()
+    .border_color(k.line.soft)
+    .role("status")
+    .accessibility_label(text)
+    .child(Icon(refused ? "circle-x" : "folder-input", { size: k.icon.sm, color: refused ? k.state.warning : go ? k.accent : k.text.tertiary }))
+    .child(Text(text, { size: "xs", tone: refused ? "warning" : go ? "primary" : "secondary", truncate: true }).flex_1())
+    .child(Text(t("files.move.cancel"), { size: "xs", tone: "tertiary", nowrap: true }));
 }
