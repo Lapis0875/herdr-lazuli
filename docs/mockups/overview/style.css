@@ -1,0 +1,171 @@
+/* lazuli · overview (README pictures). Every value is a kit token from tokens.css or a size from the view that
+   draws that part (named in render.js); colors come from the theme, never written here, except what Herdr draws
+   itself: the macOS traffic lights and the OMP program mark's own color. */
+
+@font-face { font-family: "Pretendard"; font-weight: 400; src: url("../../../mods/lazuli/fonts/Pretendard-Regular.otf") format("opentype"); }
+@font-face { font-family: "Pretendard"; font-weight: 500; src: url("../../../mods/lazuli/fonts/Pretendard-Medium.otf") format("opentype"); }
+@font-face { font-family: "Pretendard"; font-weight: 600; src: url("../../../mods/lazuli/fonts/Pretendard-SemiBold.otf") format("opentype"); }
+@font-face { font-family: "Pretendard"; font-weight: 700; src: url("../../../mods/lazuli/fonts/Pretendard-Bold.otf") format("opentype"); }
+
+:root[data-theme="dark"] { --shadow-sm: 0 1px 2px #03081430; }
+:root[data-theme="light"] { --shadow-sm: 0 1px 2px #14213d10; }
+:root { --omp-mark: #a04dfb; --claude: #d97757; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1440px; height: 900px; overflow: hidden; }
+body {
+  font-family: var(--font-ui); font-size: var(--font-size-md); line-height: var(--line-height-md);
+  color: var(--text-primary); background: var(--bg-app);
+  word-break: keep-all; overflow-wrap: break-word;
+}
+button { font: inherit; color: inherit; background: none; border: 0; text-align: inherit; }
+.mono { font-family: var(--font-mono); }
+.sp { flex: 1; min-width: 0; }
+.trunc { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t2 { color: var(--text-secondary); }
+.c-working { color: var(--state-working); }
+
+/* ---------- kit pieces ---------- */
+.i { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.i.s12 { width: 12px; height: 12px; } .i.s13 { width: 13px; height: 13px; } .i.s17 { width: 17px; height: 17px; }
+.am { width: 14px; height: 14px; flex: none; }
+.am.omp { color: var(--omp-mark); }
+kbd { font-family: var(--font-mono); font-size: var(--font-size-xs); line-height: var(--line-height-xs); color: var(--text-tertiary); white-space: nowrap; flex: none; }
+.dot { width: 7px; height: 7px; border-radius: var(--radius-full); flex: none; display: inline-block; }
+.dot.working { background: var(--state-working); }
+.dot.blocked { background: var(--state-blocked); }
+.dot.done { background: var(--state-done); }
+.dot.idle { border: 1.5px solid var(--state-idle); }
+.dot.s6 { width: 6px; height: 6px; }
+.count { font-family: var(--font-mono); font-size: var(--font-size-xs); line-height: var(--line-height-xs); min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-full); background: var(--bg-hover); color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.count.wait { background: var(--state-blocked); color: var(--text-on-accent); font-weight: var(--weight-semibold); }
+.count.ring { position: absolute; top: -3px; right: -4px; border: 2px solid var(--bg-app); }
+.ib { width: var(--control-md); height: var(--control-md); flex: none; display: inline-flex; align-items: center; justify-content: center; position: relative; border-radius: var(--radius-md); border: 1px solid transparent; color: var(--text-secondary); }
+.ib.lg { width: var(--control-lg); height: var(--control-lg); }
+.ib.on { background: var(--bg-selected); color: var(--accent); }
+.ib.wait { color: var(--state-blocked); }
+.card { background: var(--bg-card); border: 1px solid var(--line-soft); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+
+/* ---------- window ---------- */
+.window { position: relative; display: flex; width: 1440px; height: 900px; background: var(--bg-app); }
+/* macOS draws the traffic lights at "traffic_lights": [12, 16] (layouts/lazuli.json): 12 pt circles in 16 pt frames. */
+.lights { position: absolute; left: 13px; top: 18px; display: flex; gap: 8px; z-index: 1; }
+.lights span { width: 12px; height: 12px; border-radius: 6px; background: #ff5f57; box-shadow: inset 0 0 0 .5px #00000033; }
+.lights span:nth-child(2) { background: #febc2e; }
+.lights span:nth-child(3) { background: #28c840; }
+.divider { width: 1px; flex: none; background: var(--line-soft); }
+
+/* ---------- sidebar (brand 46 px, nav, footer 69 px) ---------- */
+.sidebar { width: 268px; flex: none; display: flex; flex-direction: column; background: var(--bg-chrome); }
+.brand { height: 46px; flex: none; display: flex; align-items: center; gap: 4px; padding: 2px 10px 0 76px; }
+.brand .name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-weight: var(--weight-semibold); }
+.brand img { width: 20px; height: 20px; flex: none; }
+.nav { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 8px 8px; overflow: hidden; }
+.search { height: 30px; flex: none; margin: 2px 0 8px; padding: 0 8px; gap: 8px; display: flex; align-items: center; border-radius: var(--radius-md); border: 1px solid var(--line-soft); background: var(--bg-card); font-size: var(--font-size-sm); line-height: var(--line-height-sm); color: var(--text-tertiary); }
+.search .trunc { flex: 1; }
+.places { display: flex; flex-direction: column; gap: 1px; flex: none; }
+.row { height: var(--row-md); flex: none; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: var(--radius-md); color: var(--text-secondary); min-width: 0; }
+.row .lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row.sel { background: var(--bg-selected); color: var(--text-primary); }
+.row.sel .lbl { font-weight: var(--weight-medium); }
+.row.cur { background: var(--bg-hover); color: var(--text-primary); }
+.row .det { font-family: var(--font-mono); font-size: var(--font-size-xs); line-height: var(--line-height-xs); color: var(--text-tertiary); white-space: nowrap; flex: none; }
+.row .det.blocked { color: var(--state-blocked); }
+.row .lead { display: flex; align-items: center; gap: 8px; flex: none; }
+.row.tab { padding-left: 26px; }
+.row.sub { height: var(--row-sm); padding-left: 44px; border-radius: var(--radius-sm); font-size: var(--font-size-sm); line-height: var(--line-height-sm); }
+.row.sub .branch { flex: none; font-size: var(--font-size-xs); line-height: var(--line-height-xs); color: var(--text-tertiary); }
+.run-dot { width: 6px; height: 6px; border-radius: var(--radius-full); margin-right: 5px; flex: none; background: var(--state-working); }
+.sec { height: 26px; flex: none; margin-top: 14px; padding: 0 8px; gap: 6px; display: flex; align-items: center; font-size: var(--font-size-xs); line-height: var(--line-height-xs); font-weight: var(--weight-medium); color: var(--text-tertiary); }
+.sec .trunc { flex: 1; }
+.tree { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+.machine { height: 22px; flex: none; padding: 0 8px; gap: 6px; display: flex; align-items: center; font-size: var(--font-size-xs); line-height: var(--line-height-xs); color: var(--text-tertiary); }
+.machine.spaced { margin-top: 6px; }
+.mini { width: 18px; height: 18px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); color: var(--text-tertiary); }
+.space { height: 26px; flex: none; padding: 0 8px 0 6px; gap: 6px; display: flex; align-items: center; border-radius: var(--radius-md); color: var(--text-primary); }
+.space b { flex: none; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-medium); }
+.space .br { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--font-size-xs); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.foot { height: 69px; flex: none; border-top: 1px solid var(--line-soft); padding: 4px 8px 8px; display: flex; flex-direction: column; }
+.frow { height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 8px; border-radius: var(--radius-md); color: var(--text-secondary); }
+.frow .trunc { flex: 1; }
+.frow.dim { color: var(--text-tertiary); }
+.herdr { height: 22px; padding: 0 6px; display: flex; align-items: center; border-radius: var(--radius-sm); font-size: var(--font-size-xs); color: var(--text-tertiary); flex: none; }
+
+/* ---------- main: top bar 42 px, body, status 34 px ---------- */
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.topbar { height: 42px; flex: none; display: flex; }
+.tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 8px; overflow: hidden; }
+/* Herdr's own tab bar (the layout's `tabs` mod), as the app draws it. */
+.htab { height: 28px; flex: none; max-width: 230px; display: flex; align-items: center; gap: 7px; padding: 0 10px; border-radius: var(--radius-md); border: 1px solid transparent; color: var(--text-secondary); white-space: nowrap; }
+.htab .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.htab.on { background: var(--bg-raised); border-color: var(--line-soft); color: var(--text-primary); }
+.htab .x { color: var(--text-tertiary); }
+.hadd { width: 26px; height: 26px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); }
+.hpanel { height: 26px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: var(--radius-md); color: var(--text-secondary); white-space: nowrap; }
+.hpanel.on { background: var(--bg-selected); color: var(--text-primary); }
+.bell { width: 52px; flex: none; display: flex; align-items: center; justify-content: center; }
+.body { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 8px; }
+.work { flex: 1; min-width: 0; display: flex; gap: 8px; }
+
+/* ---------- the focused pane: 30 px header, then the terminal ---------- */
+.pane { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg-card); border: 1px solid var(--accent); border-radius: var(--radius-lg); overflow: hidden; }
+.ph { height: 30px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; border-bottom: 1px solid var(--line-soft); font-size: var(--font-size-sm); line-height: var(--line-height-sm); }
+.ph .nm { flex: none; max-width: 260px; font-weight: var(--weight-medium); color: var(--text-primary); white-space: nowrap; }
+.ph .ti { max-width: 280px; min-width: 0; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph .cwd { flex: 1; min-width: 0; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph .ctl { display: flex; align-items: center; gap: 2px; flex: none; }
+/* "terminal_padding": [14, 12]; the terminal font is the code font at 14 px (Herdr's default size), 17 px rows. The
+   transcript is scrolled to its end: rows stack from the bottom and the earliest leave the top. 15 px on top makes
+   the 792 px under the header hold exactly 45 rows, so no row shows cut in half. */
+.term { flex: 1; min-height: 0; padding: 15px 14px 12px; display: flex; flex-direction: column; font-family: var(--font-mono); font-size: 14px; line-height: 17px; color: var(--text-primary); font-variant-ligatures: none; }
+.rows { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.tl { height: 17px; flex: none; white-space: pre; overflow: hidden; }
+.tl b { font-weight: 700; }
+.g { display: inline-block; width: 1ch; text-align: center; }
+.t-user { color: var(--text-secondary); }
+.t-out { color: var(--text-secondary); }
+.t-dim { color: var(--text-tertiary); }
+.t-ok { color: var(--ansi-2); }
+.t-add { background: var(--diff-add-bg); color: var(--text-primary); }
+.t-rem { background: var(--diff-remove-bg); color: var(--text-primary); }
+.t-done { color: var(--text-tertiary); text-decoration: line-through; }
+.t-now { color: var(--text-primary); font-weight: 700; }
+.t-claude { color: var(--claude); }
+.t-mode { color: var(--ansi-5); }
+/* The input box: three rows, its box-drawing border through the middle of the outer rows and columns. */
+.t-box { height: 35px; flex: none; margin: 8px 3px; padding: 0 10px; border: 1px solid var(--text-tertiary); border-radius: 6px; white-space: pre; overflow: hidden; display: flex; align-items: center; }
+.t-cursor { display: inline-block; width: 7px; height: 17px; vertical-align: top; background: var(--cursor); }
+
+/* ---------- the Files panel: 40 px header, 34 px root row, 24 px rows ---------- */
+.panel { width: 420px; flex: none; display: flex; flex-direction: column; overflow: hidden; }
+.fh { height: 40px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--line-soft); }
+.fh .ttl { flex: 1; font-size: var(--font-size-sm); line-height: var(--line-height-sm); font-weight: var(--weight-semibold); white-space: nowrap; }
+.froot { height: 34px; flex: none; display: flex; align-items: center; gap: 7px; padding: 0 12px; }
+.froot b { min-width: 0; flex-shrink: 1; font-size: var(--font-size-sm); line-height: var(--line-height-sm); font-weight: var(--weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.froot .br { flex: none; max-width: 160px; padding: 1px 6px; border-radius: var(--radius-sm); border: 1px solid var(--line-soft); font-family: var(--font-mono); font-size: var(--font-size-xs); line-height: var(--line-height-xs); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ftree { flex: 1; min-height: 0; padding: 0 6px 6px; display: flex; flex-direction: column; overflow: hidden; }
+.fr { height: var(--row-sm); flex: none; display: flex; align-items: center; gap: 5px; padding-right: 8px; border-radius: var(--radius-sm); font-size: var(--font-size-sm); line-height: var(--line-height-sm); color: var(--text-primary); }
+.fr .lead { display: flex; align-items: center; gap: 2px; flex: none; }
+.fr .chev { width: 14px; height: 14px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--text-tertiary); }
+.fr .lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fr.sel { background: var(--bg-selected); }
+.fr.sel .lbl { font-weight: var(--weight-medium); }
+.fr .eye { display: flex; flex: none; color: var(--text-tertiary); }
+.fr .mk { width: 12px; flex: none; text-align: center; font-family: var(--font-mono); font-size: var(--font-size-xs); line-height: var(--line-height-xs); }
+.mk.working { color: var(--state-working); } .mk.done { color: var(--state-done); } .mk.error { color: var(--state-error); }
+
+/* ---------- activity rail: 44 px card, 32 px buttons ---------- */
+.rail { width: 44px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px; }
+.rb { position: absolute; top: -2px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-full); border: 2px solid var(--bg-card); font-family: var(--font-mono); font-size: 10px; line-height: 12px; font-weight: var(--weight-bold); color: var(--text-on-accent); }
+.rb.working { background: var(--state-working); }
+.rb.error { background: var(--state-error); }
+
+/* ---------- status bar ---------- */
+.status { height: 34px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: var(--bg-app); font-size: var(--font-size-sm); line-height: var(--line-height-sm); color: var(--text-secondary); overflow: hidden; }
+.stages { display: flex; align-items: center; gap: 8px; flex: none; }
+.si { height: 24px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-radius: var(--radius-md); white-space: nowrap; color: var(--text-secondary); }
+.si.accent { color: var(--accent); }
+.si .n { font-family: var(--font-mono); font-weight: var(--weight-medium); color: var(--text-primary); }
+.vr { width: 1px; height: 14px; flex: none; margin: 0 6px; background: var(--line-soft); }
+.agent { min-width: 0; display: flex; align-items: center; gap: 4px; }
+.ag { min-width: 0; display: flex; align-items: center; gap: 6px; max-width: 240px; }

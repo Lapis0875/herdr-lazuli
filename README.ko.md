@@ -8,10 +8,11 @@ Markdown·HTML·PDF·그림을 미리 보는 파일 탭, 그리고 내가 고른
 대화하는 비서 화면을 갖췄습니다. 이 모두를 손으로 쓴 모드 하나, `lazuli`가 그립니다. Herdr, Node.js, GitHub CLI 말고는
 필요한 것이 없고, 비서에는 Hermes Agent가 더 필요합니다.
 
-![lazuli](layouts/lazuli.svg)
+![lazuli](docs/mockups/overview/shots/overview-ko-dark.png)
 
-*레이아웃 도식 `layouts/lazuli.svg`: 사이드바, 탭과 벨, Files를 연 오른쪽 패널이 붙은 작업 화면, 액티비티 레일,
-상태 표시줄. 내용은 지어낸 것입니다.*
+*Lapis 다크 테마로 그린 레이아웃 목업: 스페이스·탭·에이전트가 있는 사이드바, 탭과 벨, 에이전트 패널이 열린 작업 화면,
+종류 아이콘이 붙은 Files 오른쪽 패널, 액티비티 레일, 상태 표시줄. 내용은 지어낸 것이고, 모드의 문구와 아이콘 규칙으로
+`docs/mockups/overview/build.py`가 그립니다. 레이아웃 선택기의 미리보기는 `layouts/lazuli.svg`입니다.*
 
 lazuli는 [cockpit](https://github.com/quaresc/cockpit)에서 생성한 포크였던 `lstack-herdr`를 대신합니다. 그 레이아웃이
 하던 일은 그대로 하되 cockpit에 기대지 않습니다. cockpit의 Runbook, Documents, Meetings, Monitor, Mail은 들어 있지
