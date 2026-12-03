@@ -8,10 +8,12 @@ opened as tabs with Markdown, HTML, PDF and picture previews, and an Assistant s
 [Hermes Agent](https://hermes-agent.nousresearch.com) in a folder you choose. One hand-written mod, `lazuli`, draws all
 of it; it needs nothing besides Herdr, Node.js and the GitHub CLI, plus Hermes Agent for the Assistant.
 
-![lazuli](layouts/lazuli.svg)
+![lazuli](docs/mockups/overview/shots/overview-en-dark.png)
 
-*The layout's schematic, `layouts/lazuli.svg`: sidebar, tabs and bell, the work view with the right panel on Files,
-the activity rail, the status bar. Made-up content.*
+*A mockup of the layout in the Lapis dark theme: sidebar with spaces, tabs and agents; tabs and bell; the work view with
+an agent pane; the right panel on Files with its kind icons; the activity rail; the status bar. Made-up content, drawn
+from the mod's own text and icon rules by `docs/mockups/overview/build.py`. The layout picker's thumbnail is
+`layouts/lazuli.svg`.*
 
 lazuli replaces `lstack-herdr`, which was a generated fork of [cockpit](https://github.com/quaresc/cockpit). It keeps
 what that layout did and drops its cockpit dependency; cockpit's Runbook, Documents, Meetings, Monitor and Mail are not
