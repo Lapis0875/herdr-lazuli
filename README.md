@@ -149,13 +149,105 @@ Optional:
 ## Install
 
 Paths below assume the Herdr app's home is `~/.config/herdr-app` (`HERDR_APP_HOME` otherwise). The names are fixed: the
-mod must be `mods/lazuli`.
+mod must be `mods/lazuli`. Start the Herdr app once before you install, so that the `keys.json` it writes, with its
+default keys, is there for the installer to merge into. Without one the installer adds no keys and says so; everything
+else installs, and running it again after Herdr's first start adds the keys.
 
-1. Get the files and make sure nothing is overwritten:
+1. Get the files:
 
    ```sh
    git clone https://github.com/Lapis0875/herdr-lazuli.git
    cd herdr-lazuli
+   ```
+
+2. See what the installer would change. This writes nothing:
+
+   ```sh
+   node scripts/install.mjs --dry-run
+   ```
+
+3. Install:
+
+   ```sh
+   node scripts/install.mjs
+   ```
+
+   It copies the mod, the layout, its picture and the two themes, merges the keys, keeps a backup of what it replaces
+   and runs `herdr-app check ~/.config/herdr-app/mods/lazuli` ([What the installer does](#what-the-installer-does)).
+
+4. Optional, for the live call tree in OMP: link the extension and remove lstack-herdr's, if you had it.
+
+   ```sh
+   mkdir -p ~/.omp/agent/extensions
+   rm -f ~/.omp/agent/extensions/lstack-herdr-tree.ts
+   ln -s ~/.config/herdr-app/mods/lazuli/omp/lazuli-tree.ts ~/.omp/agent/extensions/
+   ```
+
+   Then restart omp.
+
+5. Switch to the layout:
+
+   ```sh
+   herdr-app do layout.switch '{"name":"lazuli"}'
+   ```
+
+   `ctrl-shift-l` cycles back through your other layouts.
+
+On its first start lazuli runs the migration once ([Moving from lstack-herdr and
+cockpit](#moving-from-lstack-herdr-and-cockpit)) and, if `swiftc` is there, builds its PDF renderer in the background.
+For macOS notifications, open lazuli's settings (sidebar footer → Settings) and press "Allow notifications": macOS asks
+once.
+
+### What the installer does
+
+`scripts/install.mjs` needs Node.js, `git`, and `herdr-app` for the check.
+
+- **Source.** The files of the commit you have checked out (`HEAD`), read with `git archive`: uncommitted changes are
+  left out. `--ref <git ref>` installs another commit. `--worktree` installs the working tree as it is, uncommitted and
+  untracked files included, ignored ones (`gpui-kit.d.ts`, `jsconfig.json`, `*.error`, `.DS_Store`) left out.
+- **Mod and files.** The new `mods/lazuli` is built in a staging folder in the app home (`.lazuli-install-…`) and
+  swapped in by a rename. `layouts/lazuli.svg` and the two themes are copied. A file whose content would not change is
+  left alone.
+- **Layout.** `layouts/lazuli.json` is this repository's, plus what other mods added to the installed one, among the
+  nodes whose ids this repository's layout lacks: side-panel tabs (children of the `panel-body` stack) that another mod
+  hosts or that declare a tab with `props.panel` ([Side-panel tabs from other mods](#features)), and floating entries
+  (the root `floating` list) that another mod hosts. A kept tab stays right after the tab it followed. Other nodes
+  hosting lazuli itself follow this repository's layout: one an older lazuli had and this one no longer has is
+  removed, and the installer lists it.
+- **Keys.** Only the `layout:lazuli` section of `keys.json` changes, key by key: lazuli's keys are set, keys you or
+  other mods added to the section stay, and the other sections are left as they are. The installer lists every key
+  whose action it changed. Herdr treats an edited `keys.json` as yours from then on: new default shortcuts in later
+  Herdr releases have to be added by hand. An app home without `keys.json` gets none: Herdr writes its own, with its
+  default keys, on its first start, and would treat one the installer wrote as yours and leave its defaults out.
+- **Backup.** Before anything changes, the previous `mods/lazuli` and every file the installer replaces go to
+  `~/.cache/herdr-lazuli/backups/<YYYYMMDD-HHMMSS>/`, under their paths in the app home, never under `mods/` (Herdr
+  would load them there). `LAZULI_BACKUP_DIR` names another folder for these backups. The installer never deletes a
+  backup.
+- **Check.** Then `herdr-app check` on the installed mod. When it fails, the install stays in place and the installer
+  prints the backup folder and the commands that put the previous files back.
+- **Refusals.** It stops before writing anything when the app home is not a folder, the installed layout or
+  `keys.json` is not valid JSON, the installed `mods/lazuli`, layout, picture, a theme or `keys.json` is a
+  symbolic link (move it away first), or an earlier run was interrupted and left its `.lazuli-install-…` folder in the
+  app home (put back what you need from it, then delete it).
+
+| Option | Effect |
+|---|---|
+| `--ref <git ref>` | installs that commit instead of `HEAD` |
+| `--worktree` | installs the working tree, uncommitted and untracked files included |
+| `--app <dir>` | installs into another Herdr app home (default `HERDR_APP_HOME`, else `~/.config/herdr-app`) |
+| `--dry-run` | prints what would change and writes nothing |
+| `--no-check` | skips `herdr-app check` |
+
+Exit status: 0 done (or a dry run), 1 refused or stopped, 2 bad arguments, 3 installed but `herdr-app check` failed.
+
+### Without the installer
+
+By hand there is no backup folder, and copying the layout replaces it whole: what other mods added to an installed
+`layouts/lazuli.json` (their side-panel tabs, herdr-relay's floating entry) has to be added again.
+
+1. Make sure nothing is overwritten:
+
+   ```sh
    APP=~/.config/herdr-app
    for p in mods/lazuli layouts/lazuli.json layouts/lazuli.svg themes/lazuli-light.json themes/lazuli-dark.json; do
      [ -e "$APP/$p" ] && echo "already there: $APP/$p"
@@ -173,44 +265,33 @@ mod must be `mods/lazuli`.
    cp themes/lazuli-light.json themes/lazuli-dark.json "$APP/themes/"
    ```
 
-3. Add the keys: merge this repository's `keys.json` (one section, `layout:lazuli`) into yours. With `jq`, keeping a
-   backup:
+3. Merge this repository's `keys.json` (one section, `layout:lazuli`) into yours. With `jq`, keeping a backup; `*`
+   merges the section key by key, so keys you added to it stay:
 
    ```sh
    cp "$APP/keys.json" "$APP/keys.json.before-lazuli"
-   jq -s '.[0] + .[1]' "$APP/keys.json.before-lazuli" keys.json > "$APP/keys.json"
+   jq -s '.[0] * .[1]' "$APP/keys.json.before-lazuli" keys.json > "$APP/keys.json"
    ```
 
-   Herdr treats an edited `keys.json` as yours from then on: new default shortcuts in later Herdr releases have to be
-   added by hand.
+4. Check the mod with `herdr-app check ~/.config/herdr-app/mods/lazuli`, then go on with steps 4 and 5 above.
 
-4. Optional, for the live call tree in OMP: link the extension and remove lstack-herdr's, if you had it.
+## Update
 
-   ```sh
-   mkdir -p ~/.omp/agent/extensions
-   rm -f ~/.omp/agent/extensions/lstack-herdr-tree.ts
-   ln -s ~/.config/herdr-app/mods/lazuli/omp/lazuli-tree.ts ~/.omp/agent/extensions/
-   ```
+```sh
+cd herdr-lazuli
+git pull
+node scripts/install.mjs --dry-run   # optional: what would change
+node scripts/install.mjs
+```
 
-   Then restart omp.
+The installer replaces the mod and the files it copies, and keeps what other mods added to the layout and to the
+`layout:lazuli` keys ([What the installer does](#what-the-installer-does)). It prints every key whose action changed
+and the backup folder it made. To go back, install an older commit with `--ref <commit>`, or move the backup's
+`mods/lazuli` and files back into the app home. Backups stay in `~/.cache/herdr-lazuli/backups` until you delete them.
 
-5. Check the mod:
-
-   ```sh
-   herdr-app check ~/.config/herdr-app/mods/lazuli
-   ```
-
-6. Switch to the layout:
-
-   ```sh
-   herdr-app do layout.switch '{"name":"lazuli"}'
-   ```
-
-   `ctrl-shift-l` cycles back through your other layouts.
-
-On its first start lazuli runs the migration once (next section) and, if `swiftc` is there, builds its PDF renderer in
-the background. For macOS notifications, open lazuli's settings (sidebar footer → Settings) and press "Allow
-notifications": macOS asks once.
+Without the installer: move the installed `mods/lazuli` out of `mods/`, then repeat steps 2 to 4 of
+[Without the installer](#without-the-installer). Copying `layouts/lazuli.json` again drops what other mods added to the
+installed layout; add those parts back.
 
 ## Moving from lstack-herdr and cockpit
 
@@ -284,8 +365,7 @@ tab already shows closes the panel.
 | ⌘L `cmd-l` | `lazuli.ticket` | opens the focused agent's ticket: the first tracker link in the PR body, else a `KEY-123` in the branch name |
 
 ⌘1–⌘4 replace Herdr's tab selection keys while the lazuli layout is shown; ⌘5–⌘9 still select tabs. Updating from a
-lazuli without the Assistant: copy `layouts/lazuli.json` again (install step 2) and merge `keys.json` again (step 3)
-for its screen and ⌥⌘4.
+lazuli without the Assistant: run the installer again ([Update](#update)) for its screen and ⌥⌘4.
 
 ## Settings
 
@@ -497,7 +577,8 @@ allow `gh`, `omp` or `sh`, saving a file, or opening a tab (herdr-relay's `docs/
 To install it:
 
 1. Install herdr-relay as its README describes, then its mirror mod (`herdr-relay install-mod`), and add the entry it
-   prints to the root `floating` list of `~/.config/herdr-app/layouts/lazuli.json`, after `queue`. Check it with
+   prints to the root `floating` list of `~/.config/herdr-app/layouts/lazuli.json`, after `queue`; lazuli's installer
+   keeps that entry when it updates the layout. Check it with
    `herdr-app check ~/.config/herdr-app/mods/herdr-relay-mirror`.
 2. Install the profile; herdr-relay accepts only a regular file with mode 0600:
 

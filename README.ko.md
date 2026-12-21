@@ -144,13 +144,102 @@ Herdr 탭 이름은 `◦`로 시작)으로 열리고, 다음 파일도 그 탭�
 ## 설치
 
 아래 경로는 Herdr 앱 홈이 `~/.config/herdr-app`이라고 가정합니다(아니면 `HERDR_APP_HOME`). 이름은 바꿀 수 없습니다.
-모드는 반드시 `mods/lazuli`에 있어야 합니다.
+모드는 반드시 `mods/lazuli`에 있어야 합니다. 설치하기 전에 Herdr 앱을 한 번 실행해서, 설치 스크립트가 합칠 `keys.json`을
+Herdr가 기본 단축키와 함께 먼저 쓰게 하세요. `keys.json`이 없으면 설치 스크립트는 단축키를 더하지 않고 그렇다고 알려
+줍니다. 나머지는 모두 설치되며, Herdr를 한 번 실행한 뒤 다시 실행하면 단축키가 더해집니다.
 
-1. 파일을 받고, 덮어쓸 것이 없는지 확인합니다.
+1. 파일을 받습니다.
 
    ```sh
    git clone https://github.com/Lapis0875/herdr-lazuli.git
    cd herdr-lazuli
+   ```
+
+2. 설치 스크립트가 무엇을 바꿀지 봅니다. 아무것도 쓰지 않습니다.
+
+   ```sh
+   node scripts/install.mjs --dry-run
+   ```
+
+3. 설치합니다.
+
+   ```sh
+   node scripts/install.mjs
+   ```
+
+   모드, 레이아웃, 레이아웃 그림, 테마 두 개를 복사하고, 단축키를 합치고, 바꾸는 것의 백업을 남긴 뒤
+   `herdr-app check ~/.config/herdr-app/mods/lazuli`를 실행합니다([설치 스크립트가 하는 일](#설치-스크립트가-하는-일)).
+
+4. 선택: OMP에서 호출 트리를 실시간으로 보려면 확장을 링크하고, 예전 lstack-herdr 확장이 있다면 지웁니다.
+
+   ```sh
+   mkdir -p ~/.omp/agent/extensions
+   rm -f ~/.omp/agent/extensions/lstack-herdr-tree.ts
+   ln -s ~/.config/herdr-app/mods/lazuli/omp/lazuli-tree.ts ~/.omp/agent/extensions/
+   ```
+
+   그다음 omp를 다시 시작합니다.
+
+5. 레이아웃을 바꿉니다.
+
+   ```sh
+   herdr-app do layout.switch '{"name":"lazuli"}'
+   ```
+
+   `ctrl-shift-l`을 누르면 다른 레이아웃으로 돌아갑니다.
+
+처음 시작할 때 lazuli는 마이그레이션을 한 번 실행하고([lstack-herdr과 cockpit에서 옮겨 오기](#lstack-herdr과-cockpit에서-옮겨-오기)),
+`swiftc`가 있으면 백그라운드에서 PDF 렌더러를 빌드합니다. macOS 알림을 쓰려면 lazuli 설정(사이드바 아래 → 설정)에서
+"알림 허용"을 누르세요. macOS가 한 번 묻습니다.
+
+### 설치 스크립트가 하는 일
+
+`scripts/install.mjs`에는 Node.js와 `git`, 검사에 쓰는 `herdr-app`이 필요합니다.
+
+- **원본.** 지금 체크아웃한 커밋(`HEAD`)의 파일을 `git archive`로 읽습니다. 커밋하지 않은 변경은 빠집니다.
+  `--ref <git ref>`는 다른 커밋을 설치합니다. `--worktree`는 작업 트리를 그대로 설치합니다. 이때 커밋하지 않은 파일과
+  추적하지 않는 파일은 들어가고, 무시하는 파일(`gpui-kit.d.ts`, `jsconfig.json`, `*.error`, `.DS_Store`)은 빠집니다.
+- **모드와 파일.** 새 `mods/lazuli`는 앱 홈의 임시 폴더(`.lazuli-install-…`)에서 만든 뒤 이름 바꾸기로 바꿔 넣습니다.
+  `layouts/lazuli.svg`와 테마 두 개는 복사합니다. 내용이 그대로인 파일은 건드리지 않습니다.
+- **레이아웃.** `layouts/lazuli.json`은 이 저장소의 것에, 설치된 레이아웃에 다른 모드가 더한 것을 얹습니다. 이 저장소
+  레이아웃에 없는 id 가운데, 다른 모드가 띄우거나 `props.panel`로 탭을 선언한 사이드 패널 탭(`panel-body` 스택의
+  자식)([다른 모드가 더하는 사이드 패널 탭](#기능))과, 다른 모드가 띄우는 떠 있는 항목(루트 `floating` 목록)입니다.
+  남긴 탭은 원래 바로 앞에 있던 탭 뒤에 둡니다. 그 밖에 lazuli 자신을 띄우는 노드는 이 저장소 레이아웃을 따릅니다.
+  예전 lazuli에 있었고 이번 lazuli에는 없는 노드는 지우고, 지운 것을 출력합니다.
+- **단축키.** `keys.json`에서는 `layout:lazuli` 섹션만 키 단위로 바뀝니다. lazuli의 키를 넣고, 내가 또는 다른 모드가 그
+  섹션에 더한 키는 남기며, 다른 섹션은 그대로 둡니다. 동작이 바뀐 키는 모두 출력합니다. Herdr는 한 번 고친
+  `keys.json`을 그때부터 사용자 파일로 다룹니다. 이후 Herdr 릴리스의 새 기본 단축키는 손으로 더해야 합니다. 앱 홈에
+  `keys.json`이 없으면 만들지 않습니다. Herdr는 처음 시작할 때 기본 단축키를 담은 자기 `keys.json`을 쓰는데, 설치
+  스크립트가 먼저 쓴 파일이 있으면 그것을 사용자 파일로 보고 기본 단축키를 넣지 않기 때문입니다.
+- **백업.** 무엇이든 바꾸기 전에 이전 `mods/lazuli`와 설치 스크립트가 바꾸는 파일을 모두
+  `~/.cache/herdr-lazuli/backups/<YYYYMMDD-HHMMSS>/`에 앱 홈에서의 경로 그대로 옮겨 둡니다. `mods/` 아래에는 두지
+  않습니다(Herdr가 그곳의 것을 불러옵니다). `LAZULI_BACKUP_DIR`로 이 백업들을 둘 다른 폴더를 정할 수 있습니다. 설치
+  스크립트는 백업을 지우지 않습니다.
+- **검사.** 그다음 설치한 모드에 `herdr-app check`를 실행합니다. 실패하면 설치는 그대로 두고, 백업 폴더와 이전 파일을
+  되돌리는 명령을 출력합니다.
+- **거부.** 다음 경우에는 아무것도 쓰지 않고 멈춥니다: 앱 홈이 폴더가 아닐 때, 설치된 레이아웃이나 `keys.json`이
+  올바른 JSON이 아닐 때, 설치된 `mods/lazuli`, 레이아웃, 레이아웃 그림, 테마, `keys.json` 중
+  하나가 심볼릭 링크일 때(먼저 다른 곳으로 옮기세요), 앞선 실행이 중간에 끊겨 앱 홈에 `.lazuli-install-…` 폴더가 남아
+  있을 때(필요한 것을 되돌린 뒤 그 폴더를 지우세요).
+
+| 옵션 | 하는 일 |
+|---|---|
+| `--ref <git ref>` | `HEAD` 대신 그 커밋을 설치 |
+| `--worktree` | 커밋하지 않은 파일과 추적하지 않는 파일까지 작업 트리를 설치 |
+| `--app <dir>` | 다른 Herdr 앱 홈에 설치(기본은 `HERDR_APP_HOME`, 없으면 `~/.config/herdr-app`) |
+| `--dry-run` | 바뀔 것을 출력만 하고 아무것도 쓰지 않음 |
+| `--no-check` | `herdr-app check`를 건너뜀 |
+
+종료 코드: 0 완료(또는 시험 실행), 1 거부되었거나 중간에 멈춤, 2 잘못된 인자, 3 설치는 했지만 `herdr-app check` 실패.
+
+### 설치 스크립트 없이
+
+손으로 하면 백업 폴더가 없고, 레이아웃은 복사하면 통째로 바뀝니다. 설치된 `layouts/lazuli.json`에 다른 모드가 더한
+것(그 모드의 사이드 패널 탭, herdr-relay의 떠 있는 항목)은 다시 넣어야 합니다.
+
+1. 덮어쓸 것이 없는지 확인합니다.
+
+   ```sh
    APP=~/.config/herdr-app
    for p in mods/lazuli layouts/lazuli.json layouts/lazuli.svg themes/lazuli-light.json themes/lazuli-dark.json; do
      [ -e "$APP/$p" ] && echo "already there: $APP/$p"
@@ -168,43 +257,33 @@ Herdr 탭 이름은 `◦`로 시작)으로 열리고, 다음 파일도 그 탭�
    cp themes/lazuli-light.json themes/lazuli-dark.json "$APP/themes/"
    ```
 
-3. 단축키를 더합니다. 이 저장소의 `keys.json`(섹션 하나, `layout:lazuli`)을 내 파일에 합칩니다. `jq`로 하면서 백업을
-   남기려면:
+3. 이 저장소의 `keys.json`(섹션 하나, `layout:lazuli`)을 내 파일에 합칩니다. `jq`로 하면서 백업을 남기려면 다음과
+   같이 합니다. `*`는 섹션을 키 단위로 합치므로 내가 그 섹션에 더한 키는 남습니다.
 
    ```sh
    cp "$APP/keys.json" "$APP/keys.json.before-lazuli"
-   jq -s '.[0] + .[1]' "$APP/keys.json.before-lazuli" keys.json > "$APP/keys.json"
+   jq -s '.[0] * .[1]' "$APP/keys.json.before-lazuli" keys.json > "$APP/keys.json"
    ```
 
-   Herdr는 한 번 고친 `keys.json`을 그때부터 사용자 파일로 다룹니다. 이후 Herdr 릴리스의 새 기본 단축키는 손으로 더해야
-   합니다.
+4. `herdr-app check ~/.config/herdr-app/mods/lazuli`로 모드를 검사하고, 위의 4·5단계로 이어 갑니다.
 
-4. 선택: OMP에서 호출 트리를 실시간으로 보려면 확장을 링크하고, 예전 lstack-herdr 확장이 있다면 지웁니다.
+## 업데이트
 
-   ```sh
-   mkdir -p ~/.omp/agent/extensions
-   rm -f ~/.omp/agent/extensions/lstack-herdr-tree.ts
-   ln -s ~/.config/herdr-app/mods/lazuli/omp/lazuli-tree.ts ~/.omp/agent/extensions/
-   ```
+```sh
+cd herdr-lazuli
+git pull
+node scripts/install.mjs --dry-run   # 선택: 바뀔 것 미리 보기
+node scripts/install.mjs
+```
 
-   그다음 omp를 다시 시작합니다.
+설치 스크립트는 모드와 복사하는 파일을 바꾸고, 다른 모드가 레이아웃과 `layout:lazuli` 단축키에 더한 것은
+남깁니다([설치 스크립트가 하는 일](#설치-스크립트가-하는-일)). 동작이 바뀐 키와 만든 백업 폴더를 출력합니다. 되돌리려면
+`--ref <commit>`으로 예전 커밋을 설치하거나, 백업의 `mods/lazuli`와 파일을 앱 홈으로 다시 옮깁니다. 백업은 지울 때까지
+`~/.cache/herdr-lazuli/backups`에 남습니다.
 
-5. 모드를 검사합니다.
-
-   ```sh
-   herdr-app check ~/.config/herdr-app/mods/lazuli
-   ```
-
-6. 레이아웃을 바꿉니다.
-
-   ```sh
-   herdr-app do layout.switch '{"name":"lazuli"}'
-   ```
-
-   `ctrl-shift-l`을 누르면 다른 레이아웃으로 돌아갑니다.
-
-처음 시작할 때 lazuli는 마이그레이션을 한 번 실행하고(다음 절), `swiftc`가 있으면 백그라운드에서 PDF 렌더러를 빌드합니다.
-macOS 알림을 쓰려면 lazuli 설정(사이드바 아래 → 설정)에서 "알림 허용"을 누르세요. macOS가 한 번 묻습니다.
+설치 스크립트 없이 하려면 설치된 `mods/lazuli`를 `mods/` 밖으로 옮긴 뒤
+[설치 스크립트 없이](#설치-스크립트-없이)의 2~4단계를 다시 합니다. `layouts/lazuli.json`을 다시 복사하면 설치된
+레이아웃에 다른 모드가 더한 것이 빠지므로, 그 부분을 다시 넣으세요.
 
 ## lstack-herdr과 cockpit에서 옮겨 오기
 
@@ -277,8 +356,7 @@ rm -f ~/.omp/agent/extensions/lstack-herdr-tree.ts
 | ⌘L `cmd-l` | `lazuli.ticket` | 포커스한 에이전트의 티켓 열기: PR 본문의 첫 트래커 링크, 없으면 브랜치 이름의 `KEY-123` |
 
 lazuli 레이아웃이 보이는 동안 ⌘1~⌘4는 Herdr의 탭 선택 키를 대신합니다. ⌘5~⌘9는 그대로 탭을 선택합니다. 비서가 없던
-lazuli에서 업데이트한다면 비서 화면과 ⌥⌘4를 위해 `layouts/lazuli.json`을 다시 복사하고(설치 2단계) `keys.json`을 다시
-합칩니다(3단계).
+lazuli에서 업데이트한다면 비서 화면과 ⌥⌘4를 위해 설치 스크립트를 다시 실행합니다([업데이트](#업데이트)).
 
 ## 설정
 
@@ -479,8 +557,9 @@ macOS와 Tailscale만 지원하며, [Deno](https://deno.com) 2.9 이상이 필�
 설치 방법:
 
 1. herdr-relay README대로 설치한 뒤 미러 모드를 설치합니다(`herdr-relay install-mod`). 이 명령이 출력하는 항목을
-   `~/.config/herdr-app/layouts/lazuli.json` 루트의 `floating` 목록에서 `queue` 다음에 넣고,
-   `herdr-app check ~/.config/herdr-app/mods/herdr-relay-mirror`로 검사합니다.
+   `~/.config/herdr-app/layouts/lazuli.json` 루트의 `floating` 목록에서 `queue` 다음에 넣고(lazuli 설치 스크립트는
+   레이아웃을 업데이트할 때 이 항목을 그대로 둡니다), `herdr-app check ~/.config/herdr-app/mods/herdr-relay-mirror`로
+   검사합니다.
 2. 프로필을 설치합니다. herdr-relay는 권한이 0600인 일반 파일만 받습니다.
 
    ```sh
