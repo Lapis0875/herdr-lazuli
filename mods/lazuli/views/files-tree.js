@@ -26,7 +26,18 @@
 //            DRAG_PX and SPRING_MS, are core/files-drag.js's. files-ops.js moveEntry never moves over anything;
 //            the folder it went into opens to show it. Not while a name field, a delete confirm or another
 //            operation is open.
-//   Remote:  a space on another machine is listed read-only (B10): no new, rename, delete or move.
+//   Copy:    files and folders dragged in from Finder or another app are copied, never moved, into the folder they
+//            are dropped on: a folder's row into it; a file's row into the file's folder; the root row, the space
+//            below the rows and the text there to the top level. Only those take a drop, none inside another, so a
+//            drop copies once. What is dropped is only read: files-ops.js copyEntries copies each item whole, one
+//            after another, never over a name already there (that item is refused, the others go on) and never
+//            leaving a half copy under its name. While it runs the folder is tinted and the line under the tree
+//            counts the copies (nothing tells where a drag from outside hovers, so nothing is tinted before the
+//            drop); then the folder opens and a notice says what was not copied and why. With a name field or
+//            another operation open a notice says to finish it first; under a delete confirm a drop does nothing.
+//            These decisions are core/files-drop.js's.
+//   Remote:  a space on another machine is listed read-only (B10): no new, rename, delete, move or copy (a drop
+//            says so).
 // A focus on a file tab keeps the folder in view when the file is inside it. A preview copy lists once and opens,
 // changes and moves nothing.
 //
@@ -39,7 +50,9 @@
 // Commands (palette, keys, `herdr-app do`, while the panel shows): `files:new[:<folder>]`, `files:mkdir[:<folder>]`,
 // `files:rename:<path>`, `files:delete:<path>`, `files:move:<JSON [path, into]>` (a drop of `path` into the folder
 // `into`, "" for the top level or a listed folder: `files:move:["src/a.txt","lib"]`; anything else, malformed JSON
-// too, is ignored),
+// too, is ignored), `files:copy:<JSON [paths, into]>` (a drop of `paths`, every one absolute, into the folder `into`,
+// as for `files:move`: `files:copy:[["/tmp/a.txt"],"lib"]`; anything else, a relative path among them too, copies
+// nothing: core/files-drop.js copyArgs),
 // `files:input:type:<name>`, `files:input:submit`, `files:input:cancel`, `files:confirm:delete`,
 // `files:confirm:cancel`, `files:collapse`; paths from the folder.
 
@@ -51,6 +64,7 @@ import { folderIcon, fileIcon, FOLDER_MARKERS } from "../core/file-icons.js";
 import {
   SPRING_MS, startsDrag, placeKey, dropInto, springFolder, dropVerdict, topTint, parentOf, movedTo, moveFailure, ghostAt,
 } from "../core/files-drag.js";
+import { dropFolder, dropSources, dropRefusal, copyNotice, copyTint, copyArgs } from "../core/files-drop.js";
 import { tokens, withAlpha } from "../ui/tokens.js";
 import { ViewRoot, Text, Icon, IconButton, Spacer, trackFocus } from "../ui/kit.js";
 import { context, open as openFile, registry } from "../sys/filetabs.js";
@@ -58,10 +72,10 @@ import { settings } from "../sys/store.js";
 import { showCenter } from "../sys/bus.js";
 import { invalidName, tilde, dirname, kindOf } from "../core/paths.js";
 import {
-  PER_FOLDER, TOTAL, directory, gitMarks, createFile, createFolder, renameEntry, moveEntry, identify, deleteEntry, folderContents, trashes,
-  canOperate,
+  PER_FOLDER, TOTAL, directory, gitMarks, createFile, createFolder, renameEntry, moveEntry, copyEntries, identify, deleteEntry, folderContents,
+  trashes, canOperate,
 } from "./files-ops.js";
-import { DeleteConfirm, FailedNotice, MoveStatus, kindColor, projectLabel } from "./panels/files-parts.js";
+import { DeleteConfirm, FailedNotice, MoveStatus, CopyStatus, kindColor, projectLabel } from "./panels/files-parts.js";
 import FilesGhost from "./panels/files-ghost.js";
 import { treeRows, fieldLook } from "./panels/files-rows.js";
 import { blockShown } from "./panels/common.js";
@@ -121,6 +135,7 @@ export default class FilesTree {
     this.dragged = false; // the press became a drag: its row's click must not open or toggle it
     this.springTask = null;
     this.moving = null; // {path, into} while a move runs
+    this.copying = null; // {into, total, done} while a drop's copy runs
     // The dragged entry's ghost: its own retained view, moved by props (panels/files-ghost.js); its last props.
     this.ghost = this.preview ? null : cx.new(FilesGhost, { shown: false });
     this.ghostProps = null;
@@ -248,6 +263,7 @@ export default class FilesTree {
     this.springTask?.cancel();
     this.springTask = null;
     this.moving = null;
+    this.copying = null;
     this.failed = null;
     return true;
   }
@@ -387,7 +403,7 @@ export default class FilesTree {
   }
 
   busy() {
-    return Boolean(this.edit?.busy || this.ask?.busy || this.moving);
+    return Boolean(this.edit?.busy || this.ask?.busy || this.moving || this.copying);
   }
 
   entry(path) {
@@ -734,6 +750,73 @@ export default class FilesTree {
     for (let i = 1; i <= parts.length; i++) this.folders.add(parts.slice(0, i).join("/"));
   }
 
+  // ---------------------------------------------------------------------------------------------------------------
+  // Copy by a drop from outside the app (Finder, another app), and `files:copy`. The rows, the root row, the space
+  // below the rows and the text there take `on_drop`, none inside another, so one drop is handled once. Nothing
+  // tells where a drag from outside hovers or when it leaves, so only a running copy is tinted. What each of these
+  // decides is core/files-drop.js's; files-ops.js copyEntries copies.
+
+  /** A drop from outside on drop place `place` (core/files-drag.js, as `over` takes it): its `paths` are copied into
+   *  the place's folder. */
+  drop(place, e, cx) {
+    this.copyInto(e?.paths, dropFolder(place), cx);
+  }
+
+  /** Copies the absolute `paths` into the folder `into` ("" the top level, else a listed folder, as startNew asks)
+   *  of the folder in view, one after another: a drop, or `files:copy`. Only where a row could be moved: a remote
+   *  space or Windows says it is read-only, an open name field or a running operation says to finish it first, and
+   *  a delete confirm or a preview copy takes nothing. While it runs `copying` counts the items done (CopyStatus)
+   *  and tints the folder; after it the folder opens when anything was copied, and a notice says what was not. A
+   *  context change meanwhile lets the rest finish in the folder it started in and drops its report, as a move does. */
+  copyInto(paths, into, cx) {
+    const ctx = this.context;
+    const no = dropRefusal({ folder: !this.preview && Boolean(ctx?.cwd), operable: canOperate(ctx?.on), free: this.canMove() });
+    if (no === "none") return;
+    if (no) {
+      // Under a delete confirm nothing is said: the confirm has the panel.
+      if (!this.ask) {
+        this.failed = t(`files.copy.${no}`);
+        cx.notify();
+      }
+      return;
+    }
+    const sources = dropSources(paths);
+    if (typeof into !== "string" || !sources.length || (into !== "" && !this.entry(into)?.dir)) return;
+    this.endDrag(cx);
+    const c = { into, total: sources.length, done: 0 };
+    this.copying = c;
+    this.failed = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let results;
+      try {
+        results = await copyEntries(sources, into ? `${ctx.cwd}/${into}` : ctx.cwd, ctx.on, () => {
+          if (this.copying !== c) return;
+          c.done += 1;
+          cx.notify();
+        });
+      } catch (e) {
+        const failed = String(e?.message ?? e);
+        results = sources.map((from) => ({ from, failed }));
+      }
+      if (this.copying === c) this.copying = null;
+      if (this.current(ctx)) {
+        if (results.some((r) => r.ok)) this.reveal(into);
+        const n = copyNotice(results);
+        if (n) this.failed = t(n.key, { ...n.vars, why: n.why.key ? t(n.why.key) : n.why.text });
+        await this.loadFolder(into, ctx).catch(() => {});
+        this.reread(cx);
+      }
+      cx.notify();
+    });
+  }
+
+  /** What tints the tree and its rows: a drag's verdict (dropAt), else the folder a drop's copy runs into
+   *  (core/files-drop.js copyTint); null for neither. */
+  tintAt() {
+    return this.dropAt() ?? copyTint(this.copying?.into);
+  }
+
   command(c, cx) {
     if (typeof c !== "string" || !c.startsWith("files:")) return;
     const rest = (prefix) => c.slice(prefix.length);
@@ -744,6 +827,7 @@ export default class FilesTree {
     else if (c.startsWith("files:rename:")) this.startRename(rest("files:rename:"), cx);
     else if (c.startsWith("files:delete:")) this.startDelete(rest("files:delete:"), cx);
     else if (c.startsWith("files:move:")) this.move(...moveArgs(rest("files:move:")), cx);
+    else if (c.startsWith("files:copy:")) this.copyInto(...copyArgs(rest("files:copy:")), cx);
     else if (c.startsWith("files:input:type:")) this.type(rest("files:input:type:"));
     else if (c === "files:input:submit") this.submit(cx);
     else if (c === "files:input:cancel") this.cancelEdit(cx);
@@ -792,6 +876,7 @@ export default class FilesTree {
       .when(!this.ask && Boolean(this.failed), (e) => e.child(FailedNotice(this)))
       .child(this.tree(k))
       .when(Boolean(this.drag), (e) => e.child(MoveStatus(this, k)))
+      .when(Boolean(this.copying), (e) => e.child(CopyStatus(this, k)))
       // The ghost, over everything, from the root's top left corner (its props place it from there); mounted only
       // while a drag runs, so a drag that place() ends while drawing takes it along.
       .when(Boolean(this.drag && this.ghost), (e) => e.child(div().absolute().top(0).left(0).child(this.ghost)));
@@ -832,7 +917,7 @@ export default class FilesTree {
   }
 
   /** The folder in view: its kind icon (core/file-icons.js, open), name, a remote's read-only note and the branch.
-   *  While a row is dragged it is the top level's drop place. */
+   *  While a row is dragged it is the top level's drop place; a drop from outside on it copies to the top level. */
   rootRow(k) {
     const { cwd, on } = this.context;
     const look = folderIcon(this.rootName(), { open: true, markers: this.rootMarkers() });
@@ -846,13 +931,14 @@ export default class FilesTree {
       .gap(7)
       .items_center()
       .tooltip([tilde(cwd, home()), on, projectLabel(look)].filter(Boolean).join(" · "))
-      .when(topTint(at), (e) => e.bg(withAlpha(k.accent, 0.16)))
+      .when(topTint(this.tintAt()), (e) => e.bg(withAlpha(k.accent, 0.16)))
       .when(Boolean(this.drag), (e) => e.on_mouse_move((_e, cx) => this.over(ROOT, cx)))
       .when(Boolean(this.drag) && refused, (e) => e.cursor_no_drop())
       .when(Boolean(this.drag) && !refused, (e) => e.cursor_grabbing())
       .on_hover((hovered, cx) => {
         if (!hovered) this.out(ROOT, cx);
       })
+      .on_drop((e, cx) => this.drop(ROOT, e, cx))
       .child(Icon(look.icon, { size: k.icon.sm, color: kindColor(look.tone, k) }))
       .child(Text(this.rootName(), { size: "sm", weight: "semibold", truncate: true }).flex_shrink_1())
       .child(Spacer())
@@ -880,7 +966,7 @@ export default class FilesTree {
     const rows = treeRows(this, k);
     const naming = this.edit?.kind === "new" && this.edit.folder === "";
     const idle = this.error ?? (this.loading ? t("files.reading") : this.context?.cwd ? t("files.empty") : this.noFolder());
-    const at = this.dropAt();
+    const tint = this.tintAt();
     return v_flex()
       .id("files-tree")
       .flex_1()
@@ -890,16 +976,28 @@ export default class FilesTree {
       .overflow_y_scrollbar()
       .role("tree")
       .accessibility_label(t("files.title"))
-      // A drag bound for the top level tints the whole tree, the root row most.
-      .when(topTint(at), (e) => e.bg(withAlpha(k.accent, 0.05)))
+      // A drag bound for the top level, or a drop's copy into it, tints the whole tree, the root row most.
+      .when(topTint(tint), (e) => e.bg(withAlpha(k.accent, 0.05)))
       .when(Boolean(this.drag), (e) => e.cursor_grabbing())
       .children(rows)
-      .when(Boolean(this.error) || (!naming && !this.entries.get("")?.length), (e) => e.child(Text(idle, { size: "sm", tone: "tertiary" }).p(8)))
-      .when(this.limited, (e) => e.child(Text(t("files.limited", { folder: PER_FOLDER, total: TOTAL.toLocaleString() }), { size: "xs", tone: "tertiary" }).p(8)))
-      .when(this.ops() && Boolean(this.context?.cwd), (e) => e.child(this.dropEnd(k)));
+      // The tree's last children take a drop from outside, as the space below the rows does (never the tree itself,
+      // which holds the rows: one drop is handled once).
+      .when(Boolean(this.error) || (!naming && !this.entries.get("")?.length), (e) =>
+        e.child(Text(idle, { size: "sm", tone: "tertiary" }).p(8).on_drop((ev, cx) => this.drop(END, ev, cx))),
+      )
+      .when(this.limited, (e) =>
+        e.child(
+          Text(t("files.limited", { folder: PER_FOLDER, total: TOTAL.toLocaleString() }), { size: "xs", tone: "tertiary" })
+            .p(8)
+            .on_drop((ev, cx) => this.drop(END, ev, cx)),
+        ),
+      )
+      // Drawn in a remote space too, so a drop there says the folder is read-only.
+      .when(!this.preview && Boolean(this.context?.cwd), (e) => e.child(this.dropEnd(k)));
   }
 
-  /** The space below the rows (at least a row high): the top level's drop place while a row is dragged. */
+  /** The space below the rows (at least a row high): the top level's drop place while a row is dragged, and for a
+   *  drop from outside. */
   dropEnd(k) {
     const at = this.dropAt();
     const refused = this.drag?.hover === placeKey(END) && Boolean(at?.refused);
@@ -911,7 +1009,8 @@ export default class FilesTree {
       .when(refused, (e) => e.cursor_no_drop())
       .on_hover((hovered, cx) => {
         if (!hovered) this.out(END, cx);
-      });
+      })
+      .on_drop((e, cx) => this.drop(END, e, cx));
   }
 
   /** Why no folder shows: the panel's own words, or the scoped tree's note. */

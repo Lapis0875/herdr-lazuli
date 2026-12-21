@@ -1,6 +1,6 @@
 // Parts of the Files panel (views/files-tree.js): the delete confirm, the failed-operation notice, the colors
 // of git marks (DESIGN A3; behavior of lh-files.js `askNotice`), the rows' kind icons in their colors
-// (core/file-icons.js), and the line that says where a dragged row goes.
+// (core/file-icons.js), the line that says where a dragged row goes, and the line that counts a drop's copies.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -138,4 +138,25 @@ export function MoveStatus(view, k) {
     .child(Icon(refused ? "circle-x" : "folder-input", { size: k.icon.sm, color: refused ? k.state.warning : go ? k.accent : k.text.tertiary }))
     .child(Text(text, { size: "xs", tone: refused ? "warning" : go ? "primary" : "secondary", truncate: true }).flex_1())
     .child(Text(t("files.move.cancel"), { size: "xs", tone: "tertiary", nowrap: true }));
+}
+
+/** While a drop from outside is copied, under the tree, in MoveStatus's frame: the folder it goes into and how many
+ *  of the dropped items are done. `view.copying` is files-tree.js's `{into, total, done}`. */
+export function CopyStatus(view, k) {
+  const c = view.copying;
+  const text = t("files.copy.busy", { folder: c.into || view.rootName(), done: c.done, total: c.total });
+  return h_flex()
+    .id("files-copy")
+    .flex_none()
+    .min_h(32)
+    .px(12)
+    .py(6)
+    .gap(8)
+    .items_center()
+    .border_t_1()
+    .border_color(k.line.soft)
+    .role("status")
+    .accessibility_label(text)
+    .child(Icon("copy", { size: k.icon.sm, color: k.accent }))
+    .child(Text(text, { size: "xs", tone: "primary", truncate: true }).flex_1());
 }

@@ -332,3 +332,414 @@ test('moveEntry: a device stat cannot tell as one number is unknown, and the mov
     });
   });
 });
+
+// A copy must never follow a tab or leave its private holding folder behind.
+function copyClean(dest) {
+  assert.deepEqual(renamed(), []);
+  if (fs.existsSync(dest) && fs.statSync(dest).isDirectory()) {
+    assert.deepEqual(fs.readdirSync(dest).filter((name) => name.startsWith('.lazuli-copy-')), []);
+  }
+}
+async function copyChecked(source, dest) {
+  const parent = source.replace(/\/+$/, '').replace(/\/[^/]+$/, '');
+  const before = snap(parent);
+  const result = await ops.copyEntry(source, dest);
+  assert.deepEqual(snap(parent), before, 'source tree unchanged');
+  copyClean(dest);
+  return result;
+}
+
+test('copyEntry 1: file bytes, independent inode, mode and timestamp', async () => {
+  await inTmp({src:'dir','src/a':'file:hello',dst:'dir'}, async (root) => {
+    const source = `${root}/src/a`, dest = `${root}/dst`;
+    fs.chmodSync(source, 0o640);
+    fs.utimesSync(source, 946684800, 946684800);
+    const before = fs.statSync(source);
+    assert.deepEqual(await copyChecked(source, dest), {ok:true,to:`${dest}/a`});
+    const copied = fs.statSync(`${dest}/a`);
+    assert.equal(fs.readFileSync(`${dest}/a`, 'utf8'), 'hello');
+    assert.notEqual(copied.ino, before.ino);
+    assert.equal(copied.nlink, 1);
+    assert.equal(copied.mode & 0o777, before.mode & 0o777);
+    assert.equal(copied.mtimeMs, before.mtimeMs);
+  });
+});
+
+test('copyEntry 2: nested tree, dot files, empty directories and links', async () => {
+  const layout = {src:'dir','src/tree':'dir','src/tree/.hidden':'file:h','src/tree/empty':'dir','src/tree/nested':'dir','src/tree/nested/data':'file:content','src/tree/nested/link':'link:../.hidden',dst:'dir'};
+  await inTmp(layout, async (root) => {
+    assert.deepEqual(await copyChecked(`${root}/src/tree`, `${root}/dst`), {ok:true,to:`${root}/dst/tree`});
+    assert.deepEqual(snap(`${root}/dst/tree`), snap(`${root}/src/tree`));
+  });
+});
+
+test('copyEntry 3: top-level links retain target text without touching targets', async () => {
+  await inTmp((root) => ({src:'dir',dst:'dir',target:'dir','target/file':'file:original','src/dangling':'link:missing','src/file':'link:../target/file','src/folder':'link:../target','src/absolute':`link:${root}/target/file`}), async (root) => {
+    const target = snap(`${root}/target`);
+    for (const name of ['dangling','file','folder','absolute']) {
+      assert.deepEqual(await copyChecked(`${root}/src/${name}`, `${root}/dst`), {ok:true,to:`${root}/dst/${name}`});
+      assert.equal(fs.readlinkSync(`${root}/dst/${name}`), fs.readlinkSync(`${root}/src/${name}`));
+      assert.deepEqual(snap(`${root}/target`), target);
+    }
+  });
+});
+
+test('copyEntry 4: every source and destination kind refuses a taken name; same folder refuses', async () => {
+  for (const sourceKind of ['file:s','dir','link:nowhere']) for (const destKind of ['file:d','dir','link:missing']) {
+    await inTmp({src:'dir','src/item':sourceKind,dst:'dir','dst/item':destKind}, async (root) => {
+      const before = snap(root);
+      assert.deepEqual(await copyChecked(`${root}/src/item`, `${root}/dst`), {taken:true});
+      assert.deepEqual(snap(root), before);
+      assert.deepEqual(await ops.copyEntry(`${root}/src/item`, `${root}/src`), {taken:true});
+      assert.deepEqual(snap(root), before);
+      copyClean(`${root}/src`);
+    });
+  }
+});
+
+test('copyEntry 5: self, descendants, links into descendants and physical aliases refuse inside', async () => {
+  await inTmp({src:'dir','src/tree':'dir','src/tree/child':'dir',alias:'link:src/tree',inside:'link:src/tree/child'}, async (root) => {
+    const before = snap(root);
+    for (const dest of [`${root}/src/tree`,`${root}/src/tree/child`,`${root}/inside`,`${root}/alias/child`]) {
+      assert.deepEqual(await ops.copyEntry(`${root}/src/tree`, dest), {inside:true});
+      assert.deepEqual(snap(root), before);
+      copyClean(dest);
+    }
+    assert.deepEqual(await ops.copyEntry(`${root}/alias`, `${root}/src/tree/child`), {ok:true,to:`${root}/src/tree/child/alias`});
+    assert.equal(fs.readlinkSync(`${root}/src/tree/child/alias`), 'src/tree');
+    fs.unlinkSync(`${root}/src/tree/child/alias`);
+    assert.deepEqual(snap(root), before);
+    copyClean(`${root}/src/tree/child`);
+  });
+});
+
+test('copyEntry 6: missing source or missing, file, dangling destination', async () => {
+  await inTmp({src:'dir','src/a':'file:a',dst:'dir',file:'file:x',dangling:'link:absent'}, async (root) => {
+    const before = snap(root);
+    for (const [source,dest] of [[`${root}/src/gone`,`${root}/dst`],[`${root}/src/a`,`${root}/gone`],[`${root}/src/a`,`${root}/file`],[`${root}/src/a`,`${root}/dangling`]]) {
+      assert.deepEqual(await ops.copyEntry(source,dest), {missing:true});
+      assert.deepEqual(snap(root),before);
+      copyClean(`${root}/dst`);
+    }
+  });
+});
+
+test('copyEntry 7: invalid paths never invoke a shell', async () => {
+  await inTmp({dst:'dir'}, async (root) => {
+    const before = snap(root);
+    await withShims({sh:'echo invoked > \"$MARKER\"; exit 1'}, () => ({MARKER:`${root}/invoked`}), async () => {
+      for (const source of ['/','relative','a/b','/a/.','/a/..']) assert.deepEqual(await ops.copyEntry(source,`${root}/dst`), {invalid:true});
+    });
+    assert.deepEqual(snap(root),before);
+    copyClean(`${root}/dst`);
+  });
+});
+
+test('copyEntry 8: shell metacharacters, Unicode, leading dash and trailing slashes', async () => {
+  const name = '- quote \\u0027 $(touch INJECTED) `touch BAD` 한글';
+  const destName = 'dest \\u0027 $(touch WRONG) 한글';
+  await inTmp({src:'dir',[`src/${name}`]:'dir',[`src/${name}/data`]:'file:ok',[destName]:'dir'}, async (root) => {
+    assert.deepEqual(await copyChecked(`${root}/src/${name}///`,`${root}/${destName}///`), {ok:true,to:`${root}/${destName}/${name}`});
+    assert.deepEqual(snap(`${root}/${destName}/${name}`), {data:'file:ok'});
+    assert.equal(fs.existsSync(`${root}/INJECTED`),false);
+    assert.equal(fs.existsSync(`${root}/BAD`),false);
+    assert.equal(fs.existsSync(`${root}/WRONG`),false);
+  });
+});
+
+test('copyEntries 9: ordered results and callbacks continue after taken and missing', async () => {
+  await inTmp({src:'dir','src/a':'file:a','src/b':'file:b','src/c':'file:c',other:'dir','other/a':'file:other',dst:'dir','dst/b':'file:existing'}, async (root) => {
+    const before = snap(`${root}/src`), other = snap(`${root}/other`);
+    const sources = ['a','b','missing','c'].map((x) => `${root}/src/${x}`).concat(`${root}/other/a`);
+    const calls = [];
+    const results = await ops.copyEntries(sources,`${root}/dst`,undefined,(answer,index) => calls.push([answer,index]));
+    assert.deepEqual(results, [{from:sources[0],ok:true,to:`${root}/dst/a`},{from:sources[1],taken:true},{from:sources[2],missing:true},{from:sources[3],ok:true,to:`${root}/dst/c`},{from:sources[4],taken:true}]);
+    assert.deepEqual(calls,results.map((answer,index) => [answer,index]));
+    assert.deepEqual(snap(`${root}/src`),before);
+    assert.deepEqual(snap(`${root}/other`),other);
+    assert.deepEqual(snap(`${root}/dst`),{a:'file:a',b:'file:existing',c:'file:c'});
+    copyClean(`${root}/dst`);
+  });
+});
+
+test('copyEntry 10: destination created during copy wins without overwrite', async () => {
+  await inTmp({src:'dir','src/a':'file:source',dst:'dir'}, async (root) => {
+    await withShims({cp:`/bin/cp "$@" || exit $?
+printf rival > "$RIVAL"`}, () => ({RIVAL:`${root}/dst/a`}), async () => {
+      assert.deepEqual(await copyChecked(`${root}/src/a`,`${root}/dst`),{taken:true});
+    });
+    assert.equal(fs.readFileSync(`${root}/dst/a`,'utf8'),'rival');
+  });
+});
+
+test('copyEntry 11: unreadable nested file fails atomically and cleans read-only staging', async (t) => {
+  if (process.getuid?.() === 0) return t.skip('root can read mode 000 files');
+  await inTmp({src:'dir','src/tree':'dir','src/tree/locked':'dir','src/tree/locked/file':'file:secret',dst:'dir'}, async (root) => {
+    const file = `${root}/src/tree/locked/file`, dir = `${root}/src/tree/locked`;
+    fs.chmodSync(file,0); fs.chmodSync(dir,0o555);
+    try {
+      const result = await ops.copyEntry(`${root}/src/tree`,`${root}/dst`);
+      assert.equal(typeof result.failed,'string');
+      assert.equal(fs.existsSync(`${root}/dst/tree`),false);
+      assert.equal(fs.statSync(file).mode & 0o777,0);
+      assert.equal(fs.statSync(dir).mode & 0o777,0o555);
+      copyClean(`${root}/dst`);
+    } finally { fs.chmodSync(dir,0o755); fs.chmodSync(file,0o644); }
+    assert.deepEqual(snap(`${root}/src/tree`),{locked:'dir','locked/file':'file:secret'});
+  });
+});
+
+test('copyEntry 12: read-only top folder stays read-only', async () => {
+  await inTmp({src:'dir','src/tree':'dir','src/tree/a':'file:a',dst:'dir'}, async (root) => {
+    const source = `${root}/src/tree`;
+    fs.chmodSync(source,0o555);
+    try {
+      assert.deepEqual(await copyChecked(source,`${root}/dst`),{ok:true,to:`${root}/dst/tree`});
+      assert.equal(fs.statSync(source).mode & 0o777,0o555);
+      assert.equal(fs.statSync(`${root}/dst/tree`).mode & 0o777,0o555);
+      assert.deepEqual(snap(`${root}/dst/tree`),{a:'file:a'});
+    } finally {
+      fs.chmodSync(source,0o755);
+      if (fs.existsSync(`${root}/dst/tree`)) fs.chmodSync(`${root}/dst/tree`,0o755);
+    }
+  });
+});
+
+test('copyEntry 13: macOS immutable flag does not leave a holding folder', async (t) => {
+  if (process.platform !== 'darwin') return t.skip('macOS chflags only');
+  const { spawnSync } = await import('node:child_process');
+  await inTmp({src:'dir','src/a':'file:locked',dst:'dir'}, async (root) => {
+    const source = `${root}/src/a`, copy = `${root}/dst/a`;
+    assert.equal(spawnSync('chflags',['uchg',source]).status,0);
+    try {
+      assert.deepEqual(await copyChecked(source,`${root}/dst`),{ok:true,to:copy});
+      assert.equal(fs.readFileSync(copy,'utf8'),'locked');
+    } finally {
+      spawnSync('chflags',['nouchg',source]);
+      if (fs.existsSync(copy)) spawnSync('chflags',['nouchg',copy]);
+    }
+  });
+});
+
+test('copyEntry 14: FIFO returns without hanging', {timeout:5000}, async (t) => {
+  const { spawnSync } = await import('node:child_process');
+  await inTmp({src:'dir',dst:'dir'}, async (root) => {
+    const fifo = `${root}/src/pipe`, dest = `${root}/dst`;
+    const made = spawnSync('mkfifo',[fifo]);
+    if (made.error?.code === 'ENOENT') return t.skip('mkfifo unavailable');
+    assert.equal(made.status,0);
+    const before = fs.lstatSync(fifo);
+    const result = await ops.copyEntry(fifo,dest);
+    assert.ok(result.ok === true || typeof result.failed === 'string');
+    assert.ok(fs.lstatSync(fifo).isFIFO());
+    assert.equal(fs.lstatSync(fifo).ino,before.ino);
+    if (result.ok) assert.ok(fs.lstatSync(`${dest}/pipe`).isFIFO());
+    copyClean(dest);
+  });
+});
+
+test('copyEntry: top-level and nested links preserve trailing newline bytes', async () => {
+  await inTmp({src:'dir','src/one':'link:target\n','src/two':'link:a\n\n','src/tree':'dir','src/tree/nested':'link:a\n\n',dst:'dir'}, async (root) => {
+    const sourceBefore = snap(`${root}/src`);
+    for (const name of ['one','two','tree']) {
+      const source = `${root}/src/${name}`;
+      assert.deepEqual(await copyChecked(source,`${root}/dst`),{ok:true,to:`${root}/dst/${name}`});
+      const rel = name === 'tree' ? 'tree/nested' : name;
+      assert.deepEqual(fs.readlinkSync(`${root}/dst/${rel}`,{encoding:'buffer'}),fs.readlinkSync(`${root}/src/${rel}`,{encoding:'buffer'}));
+    }
+    assert.deepEqual(snap(`${root}/src`),sourceBefore);
+    copyClean(`${root}/dst`);
+  });
+});
+
+test('moveEntry and renameEntry: link target trailing newline survives publication', async () => {
+  await inTmp({move:'link:target\n',rename:'link:target\n',dst:'dir'}, async (root) => {
+    const moveTarget = fs.readlinkSync(`${root}/move`,{encoding:'buffer'});
+    const renameTarget = fs.readlinkSync(`${root}/rename`,{encoding:'buffer'});
+    assert.deepEqual(await ops.moveEntry(`${root}/move`,`${root}/dst`),{ok:true,to:`${root}/dst/move`});
+    assert.deepEqual(fs.readlinkSync(`${root}/dst/move`,{encoding:'buffer'}),moveTarget);
+    assert.equal((await ops.renameEntry(`${root}/rename`,`${root}/renamed`)).ok,true);
+    assert.deepEqual(fs.readlinkSync(`${root}/renamed`,{encoding:'buffer'}),renameTarget);
+  });
+});
+
+test('link publication race: move and rename refuse a newly created directory', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const realReadlink = process.platform === 'darwin' ? '/usr/bin/readlink' : spawnSync('sh',['-c','command -v readlink'],{encoding:'utf8'}).stdout.trim();
+  assert.ok(realReadlink);
+  for (const operation of ['move','rename']) {
+    await inTmp({src:'dir','src/link':'link:target\n',dst:'dir'}, async (root) => {
+      const source = `${root}/src/link`, rival = `${root}/dst/link`;
+      await withShims({readlink:'mkdir "$RIVAL"\nexec "$REAL_READLINK" "$@"'}, () => ({RIVAL:rival,REAL_READLINK:realReadlink}), async () => {
+        const result = operation === 'move' ? await ops.moveEntry(source,`${root}/dst`) : await ops.renameEntry(source,rival);
+        assert.deepEqual(result,{taken:true});
+      });
+      assert.deepEqual(fs.readdirSync(rival),[]);
+      assert.equal(fs.readlinkSync(source),'target\n');
+      assert.deepEqual(renamed(),[]);
+    });
+  }
+});
+
+test('link publication race: copy refuses a directory created at the second readlink', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const realReadlink = process.platform === 'darwin' ? '/usr/bin/readlink' : spawnSync('sh',['-c','command -v readlink'],{encoding:'utf8'}).stdout.trim();
+  assert.ok(realReadlink);
+  await inTmp({src:'dir','src/link':'link:target\n',dst:'dir'}, async (root) => {
+    const source = `${root}/src/link`, rival = `${root}/dst/link`;
+    await withShims({readlink:'if [ -e "$COUNT" ]; then mkdir "$RIVAL"; else : > "$COUNT"; fi\nexec "$REAL_READLINK" "$@"'}, (bin) => ({RIVAL:rival,COUNT:`${bin}/count`,REAL_READLINK:realReadlink}), async () => {
+      assert.deepEqual(await copyChecked(source,`${root}/dst`),{taken:true});
+    });
+    assert.deepEqual(fs.readdirSync(rival),[]);
+    assert.equal(fs.readlinkSync(source),'target\n');
+    copyClean(`${root}/dst`);
+  });
+});
+
+test('newline-ending folder names: copy and move distinguish descendants from sibling names', async () => {
+  for (const operation of ['copy','move']) {
+    await inTmp({src:'dir','src/tree\n':'dir','src/tree\n/child':'dir','src/tree\n/file':'file:content','src/tree':'dir'}, async (root) => {
+      const source = `${root}/src/tree\n`, child = `${source}/child`, sibling = `${root}/src/tree`;
+      const before = snap(root);
+      const act = operation === 'copy' ? ops.copyEntry : ops.moveEntry;
+      assert.deepEqual(await act(source,child),{inside:true});
+      assert.deepEqual(snap(root),before);
+      assert.deepEqual(renamed(),[]);
+      copyClean(child);
+      assert.deepEqual(await act(source,sibling),{ok:true,to:`${sibling}/tree\n`});
+      assert.deepEqual(snap(`${sibling}/tree\n`),{child:'dir',file:'file:content'});
+      if (operation === 'copy') {
+        assert.deepEqual(snap(source),{child:'dir',file:'file:content'});
+        copyClean(sibling);
+      } else {
+        assert.equal(fs.existsSync(source),false);
+      }
+    });
+  }
+});
+
+test('copyEntry: swapped holding path preserves replacement and cleans pinned contents', async () => {
+  await inTmp({src:'dir','src/item':'file:original',dst:'dir'}, async (root) => {
+    const source = `${root}/src/item`, dest = `${root}/dst`, away = `${root}/away`;
+    const sourceBefore = snap(`${root}/src`);
+    let hold;
+    try {
+      await withShims({cp:`hold=$(pwd -P)
+printf '%s' "$hold" > "$HOLD_RECORD"
+mv "$hold" "$AWAY" || exit 1
+mkdir "$hold" || exit 1
+printf sentinel > "$hold/keep"
+chmod 444 "$hold/keep"
+/bin/cp "$@"
+exit 1`}, (bin) => ({AWAY:away,HOLD_RECORD:`${bin}/hold`}), async (bin) => {
+        const result = await ops.copyEntry(source,dest);
+        assert.equal(typeof result.failed,'string');
+        hold = fs.readFileSync(`${bin}/hold`,'utf8');
+        assert.equal(fs.readFileSync(`${hold}/keep`,'utf8'),'sentinel');
+        assert.equal(fs.statSync(`${hold}/keep`).mode & 0o777,0o444);
+        assert.equal(fs.existsSync(`${away}/item`),false);
+        assert.equal(fs.existsSync(`${dest}/item`),false);
+        assert.deepEqual(snap(`${root}/src`),sourceBefore);
+        assert.deepEqual(renamed(),[]);
+      });
+    } finally {
+      if (hold && fs.existsSync(hold)) fs.rmSync(hold,{recursive:true,force:true});
+      if (fs.existsSync(away)) fs.rmSync(away,{recursive:true,force:true});
+    }
+  });
+});
+
+test('copyEntry: failed read-only restoration reports writable copy without losing it', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const realChmod = spawnSync('sh',['-c','command -v chmod'],{encoding:'utf8'}).stdout.trim();
+  assert.ok(realChmod);
+  await inTmp({src:'dir','src/tree':'dir','src/tree/file':'file:content',dst:'dir'}, async (root) => {
+    const source = `${root}/src/tree`, dest = `${root}/dst`, copied = `${dest}/tree`;
+    fs.chmodSync(source,0o555);
+    try {
+      await withShims({chmod:`for arg do
+  if [ "$arg" = u-w ]; then echo 'restore denied' >&2; exit 1; fi
+done
+exec "$REAL_CHMOD" "$@"`}, () => ({REAL_CHMOD:realChmod}), async () => {
+        const result = await copyChecked(source,dest);
+        assert.equal(result.ok,true);
+        assert.equal(result.to,copied);
+        assert.equal(typeof result.writable,'string');
+        assert.notEqual(result.writable,'');
+      });
+      assert.deepEqual(snap(copied),{file:'file:content'});
+      assert.equal(fs.statSync(source).mode & 0o777,0o555);
+      copyClean(dest);
+    } finally {
+      fs.chmodSync(source,0o755);
+      if (fs.existsSync(copied)) fs.chmodSync(copied,0o755);
+    }
+  });
+});
+
+// FAT/exFAT simulation: every `link` fails as the file system's hard-link refusal does.
+const NO_LINK = {link:'echo "link: Operation not supported" >&2; exit 1'};
+// A rival lands at the destination (the last argument) just before link fails.
+const RIVAL_LINK = {link:'for a do last=$a; done\nprintf rival > "$last"\necho "link: File exists" >&2\nexit 1'};
+
+test('hard links unsupported: copyEntry of a file still copies, leaving no holding folder', async () => {
+  await inTmp({src:'dir','src/a':'file:hello',dst:'dir'}, async (root) => {
+    await withShims(NO_LINK, () => ({}), async () => {
+      const dest = `${root}/dst`;
+      assert.deepEqual(await copyChecked(`${root}/src/a`, dest), {ok:true,to:`${dest}/a`});
+      assert.equal(fs.readFileSync(`${dest}/a`, 'utf8'), 'hello');
+      assert.equal(fs.readFileSync(`${root}/src/a`, 'utf8'), 'hello');
+      assert.deepEqual(fs.readdirSync(dest), ['a']);
+    });
+  });
+});
+
+test('hard links unsupported: moveEntry and renameEntry of a file succeed with bytes intact', async () => {
+  await inTmp({'a.txt':'file:moved',dst:'dir',r:'file:renamed'}, async (root) => {
+    await withShims(NO_LINK, () => ({}), async () => {
+      const moved = await ops.moveEntry(`${root}/a.txt`, `${root}/dst`);
+      assert.equal(moved.ok, true);
+      assert.equal(fs.readFileSync(`${root}/dst/a.txt`, 'utf8'), 'moved');
+      assert.equal(fs.existsSync(`${root}/a.txt`), false);
+      const ren = await ops.renameEntry(`${root}/r`, 'r2');
+      assert.equal(ren.ok, true);
+      assert.equal(fs.readFileSync(`${root}/r2`, 'utf8'), 'renamed');
+      assert.equal(fs.existsSync(`${root}/r`), false);
+      assert.deepEqual(fs.readdirSync(`${root}/dst`), ['a.txt']);
+    });
+  });
+});
+
+test('hard links unsupported: a taken destination name still refuses and is untouched', async () => {
+  await inTmp({src:'dir','src/item':'file:new',dst:'dir','dst/item':'file:existing'}, async (root) => {
+    await withShims(NO_LINK, () => ({}), async () => {
+      assert.deepEqual(await copyChecked(`${root}/src/item`, `${root}/dst`), {taken:true});
+      assert.equal(fs.readFileSync(`${root}/dst/item`, 'utf8'), 'existing');
+      assert.deepEqual(fs.readdirSync(`${root}/dst`), ['item']);
+    });
+  });
+});
+
+test('hard links unsupported: a rival created at the destination during the fallback is never replaced', async () => {
+  await inTmp({src:'dir','src/item':'file:new',dst:'dir',mv:'file:mine'}, async (root) => {
+    await withShims(RIVAL_LINK, () => ({}), async () => {
+      assert.deepEqual(await copyChecked(`${root}/src/item`, `${root}/dst`), {taken:true});
+      assert.equal(fs.readFileSync(`${root}/dst/item`, 'utf8'), 'rival');
+      assert.equal(fs.readFileSync(`${root}/src/item`, 'utf8'), 'new');
+      fs.rmSync(`${root}/dst/item`);
+      assert.deepEqual(await ops.moveEntry(`${root}/src/item`, `${root}/dst`), {taken:true});
+      assert.equal(fs.readFileSync(`${root}/dst/item`, 'utf8'), 'rival');
+      assert.equal(fs.readFileSync(`${root}/src/item`, 'utf8'), 'new');
+      assert.deepEqual(renamed(), []);
+    });
+  });
+});
+
+test('hard links unsupported: copying a folder still works (folders do not use link)', async () => {
+  await inTmp({src:'dir','src/tree':'dir','src/tree/f':'file:x',dst:'dir'}, async (root) => {
+    await withShims(NO_LINK, () => ({}), async () => {
+      assert.deepEqual(await copyChecked(`${root}/src/tree`, `${root}/dst`), {ok:true,to:`${root}/dst/tree`});
+      assert.deepEqual(snap(`${root}/dst/tree`), {f:'file:x'});
+    });
+  });
+});

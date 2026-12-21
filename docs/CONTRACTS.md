@@ -375,6 +375,34 @@ tabName("/a/c.md",{preview:true,dirty:false}) // → "◦ c.md";  dirty:true →
 invalidName("a/b",[]) // → "slash"   invalidName("..",[]) // → "dots"   invalidName(" ",[]) // → "empty"   invalidName("x",["x"]) // → "taken"   invalidName("ok.md",["x"]) // → null
 ```
 
+## files-drop.js
+
+A drop from outside the app (Finder, another app) onto the Files panel copies there (`views/files-tree.js` runs it). Imports `files-drag.js` (`dropInto`, `moveFailure`) and `paths.js` (`basename`) only.
+
+```js
+export function dropFolder(place): ""|string|null      // dropInto(null, place): a folder row → it, a file row → its folder, root/end → "", else null (a row without a string path too)
+export function dropSources(paths): string[]           // strings only, trailing "/" removed ("/" stays "/"), each once (first kept), order kept; [] for a non-array
+export function sourceName(path): string|null          // the last part; null unless absolute and the part is not "", "." or ".."
+export function dropRefusal({folder, operable, free}): null|"none"|"readOnly"|"notNow"   // first that applies, in that order; "none" for a non-object
+export function copyFailure(r): {key}|{text}           // invalid → files.copy.invalid, inside → files.copy.inside, else moveFailure(r)
+export function copyNotice(results): null|{key: "files.failed.copy"|"files.failed.copySome"|"files.failed.copyMore"|"files.copy.writable"|"files.copy.writableMore", vars: {name, done, total, more}, why: {key}|{text}}
+export function copyTint(into): null|{into, why: null, droppable: true, refused: false}   // null unless `into` is a string
+export function copyArgs(text): [string[], string]|[null, null]   // `files:copy:`'s JSON [paths, into]: paths a non-empty array of strings all starting with "/", into a string; else [null, null]
+```
+- `dropRefusal`: `"none"` (no folder in view, or a preview copy) is silent; `"readOnly"` (remote, Windows) and `"notNow"` (a name field or an operation open) become `files.copy.<code>` notices, never under an open delete confirm.
+- `copyNotice`: null when every item has `ok` and none has a string `writable` (or there is none). `total` = items, `done` = items with `ok`; `name` (the first failure's `from`, last part; "/" as itself) and `why` (`copyFailure`) come from the first failure in input order; `more` = failures − 1. `copy` when `total` is 1, `copySome` for one failure of several, `copyMore` for more. With no failure but items with a string `writable`: `files.copy.writable` when `more` is 0, `files.copy.writableMore` when it is more; `name` the first such item's (same rule), `why` `{text: its writable}`, `more` = such items − 1.
+- `copyTint` is drawn as a droppable `dropVerdict`, so `rowTint` and `topTint` tint the folder a copy runs into.
+- `views/files-ops.js` `copyEntry(from, intoDir, on)` (both absolute) → `{ok: true, to} | {ok: true, to, writable: why} | {invalid: true} | {taken: true} | {missing: true} | {inside: true} | {failed: why}`; `invalid` runs nothing. `writable`: the copy of a read-only folder is complete under its name but could not be made read-only again (`why`: chmod's first line without the program). It copies into a holding folder `.lazuli-copy-<16 hex>` inside `intoDir` and puts the copy under its name with the rename steps, so nothing is overwritten and no partial copy has the final name. The script works from inside that folder (`cd -P`) and cleans up only what it made there; the folder itself goes by `rmdir` alone. The rename steps (shared with rename and move) put a file there by `link`, or, on a volume without hard links, by renaming it in one rename(2) onto an empty file made under noclobber (O_EXCL), so files copy there as folders do.
+- `copyEntries(sources, intoDir, on, each = null)` → `[{from, ...answer}]` in order, going on past failures; `each(item, index)` after every item; never throws.
+- Command `lazuli.files:copy:<JSON [paths, into]>` (read by `copyArgs`) does what a drop of `paths` on folder `into` ("" the top level) does. Every path must be absolute: one relative path, malformed JSON or any other shape copies nothing.
+
+```js
+dropSources(["/a/", "/a", 2, "/"]) // → ["/a", "/"]   sourceName("/a/b") // → "b"   sourceName("/a/..") // → null   dropFolder({kind: "row"}) // → null
+dropRefusal({folder: true, operable: false, free: true}) // → "readOnly"   copyFailure({inside: true}) // → {key: "files.copy.inside"}
+copyNotice([{from: "/a", ok: true}, {from: "/b/x", taken: true}]) // → {key: "files.failed.copySome", vars: {name: "x", done: 1, total: 2, more: 0}, why: {key: "files.name.taken"}}
+copyArgs('[["/tmp/a"],""]') // → [["/tmp/a"], ""]   copyArgs('[["/tmp/a","relative"],""]') // → [null, null]   copyArgs('[[],"lib"]') // → [null, null]   dropRefusal(null) // → "none"
+```
+
 ## tabs-reg.js
 
 ```js

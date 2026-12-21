@@ -4,7 +4,9 @@
 // preview tab, the actions shown while the pointer is on a row, and the name field where a new entry or a renamed
 // one goes. While a row is dragged (files-tree.js, "Move by drag") the rows draw the drag as core/files-drag.js
 // decides it: the dragged entry and what is under it lifted (dimmed), the folder a release would put it in tinted
-// with what it holds, and the no-drop cursor over a folder that refuses it.
+// with what it holds, and the no-drop cursor over a folder that refuses it. Each row also takes a drop from outside
+// the app (files-tree.js, "Copy"): a folder's row copies what is dropped into that folder, a file's row into the
+// file's folder, and that folder is tinted the same way while the copy runs.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -138,7 +140,7 @@ function rows(view, k, prefix, depth, out, ctx) {
     const asked = view.ask?.path === path;
     const selected = !entry.dir && view.selected === abs;
     const drag = ctx.drag;
-    const tint = rowTint(path, ctx.verdict);
+    const tint = rowTint(path, ctx.tint);
     const refused = Boolean(drag) && drag.hover === placeKey(place) && Boolean(ctx.verdict?.refused);
     const trailing = [
       ...(!entry.dir && ctx.previews.has(abs) ? [div().id(`${id}-preview`).flex_none().tooltip(t("files.previewTab")).child(Icon("eye", { size: 13, color: k.text.tertiary }))] : []),
@@ -184,6 +186,8 @@ function rows(view, k, prefix, depth, out, ctx) {
           cx.notify();
         })
         .on_mouse_down("left", (e) => view.press(path, e))
+        // A drop from outside the app: copied into this row's folder (files-tree.js drop).
+        .on_drop((e, cx) => view.drop(place, e, cx))
         .when(!drag, (e) => e.cursor_pointer().hover((s) => s.bg(selected ? k.bg.selected : k.bg.hover).text_color(k.text.primary)))
         .when(Boolean(drag) && refused, (e) => e.cursor_no_drop())
         .when(Boolean(drag) && !refused, (e) => e.cursor_grabbing())
@@ -222,8 +226,8 @@ function rows(view, k, prefix, depth, out, ctx) {
 }
 
 /** Every drawn row of the folder in view (at most TOTAL), depth-first. While a row is dragged (or its move runs)
- *  it and what is under it are lifted; the folder a release would put it in is tinted (`into`) with its rows
- *  (`under`); the top level tints the tree itself (files-tree.js). */
+ *  it and what is under it are lifted; the folder a release would put it in, or a drop's copy goes into while it
+ *  runs, is tinted (`into`) with its rows (`under`); the top level tints the tree itself (files-tree.js). */
 export function treeRows(view, k) {
   if (!view.context?.cwd) return [];
   const drag = view.drag;
@@ -233,6 +237,7 @@ export function treeRows(view, k) {
     ops: view.ops() && !view.busy() && !drag,
     drag,
     verdict: view.dropAt(),
+    tint: view.tintAt(),
     lift: drag?.path ?? view.moving?.path ?? null,
   };
   return rows(view, k, "", 0, [], ctx);

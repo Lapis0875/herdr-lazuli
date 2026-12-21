@@ -51,8 +51,10 @@ part of it. A one-time migration brings your to-do list, routines, sidebar pins 
 - **Files.** The focused pane's folder as a tree with git marks and a kind icon on every row: a file's by its name or
   extension (a plain page otherwise), a folder's by what it holds (a repository, a Java, Node, Rust, Go, Python, Swift
   or other project) or by a well-known name (`src`, `tests`, `docs`, …). New file, new folder, rename, delete behind a
-  confirm, and drag a row onto a folder to move it there (never over anything already there). A click opens the file
-  in a center tab.
+  confirm, and drag a row onto a folder to move it there (never over anything already there). Files and folders
+  dragged in from Finder or another app are copied into the folder they are dropped on (a file's row: its folder; the
+  root row or the space below the rows: the top level); the originals stay and nothing already there is replaced. A
+  click opens the file in a center tab.
 - **Changes.** Herdr's own `changes` mod.
 - **Call tree.** Who started whom: each OMP session with its task subagents nested under it, and `hc` child terminals
   under the terminal that started them, live. A row opens its task, shared context and result; "Open Transcript"
@@ -545,9 +547,14 @@ chip says so. Devices never show the chip.
   `[ERROR]` record; otherwise the chat says the turn ended without a reply.
 - **Files panel:** 500 entries a folder and 5,000 in all. Without `/usr/bin/trash` a delete is permanent, and the
   confirm says so. Moving is by mouse drag (or `files:move`), with no keyboard move; only a link moves to another file
-  system (a file or folder there is refused). On macOS the tree never looks inside a folder the system guards behind a
-  permission prompt (Desktop, Documents, Downloads, Pictures, Movies, Music and Library in your home, anything in
-  `~/Library`, the volumes in `/Volumes`), so those show a plain or named folder icon, never a project's.
+  system (a file or folder there is refused). Files dropped in from outside are copied, never moved, and only in a
+  space on this computer (one on another machine says it is read-only); a name already taken there is refused, never
+  renamed. Nothing is highlighted while such a drag hovers, only the folder a copy goes into, while it runs. A copy has
+  no size limit and no cancel (up to 10 minutes an item), and its `.lazuli-copy-…` holding folder can show as a row
+  meanwhile (or stay after a timeout: delete it there). `files:copy` does the same as a drop. On macOS the tree never
+  looks inside a folder the system guards behind a permission prompt (Desktop, Documents, Downloads, Pictures, Movies,
+  Music and Library in your home, anything in `~/Library`, the volumes in `/Volumes`), so those show a plain or named
+  folder icon, never a project's.
   **Quick open** lists at most 20,000 files (outside git, `find` to depth 6) and shows the best 50.
 - **herdr-relay devices** are read-only (above).
 
