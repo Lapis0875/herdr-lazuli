@@ -27,6 +27,7 @@ export default {
   "palette.cmd.panel.files": "사이드 패널: 파일",
   "palette.cmd.panel.changes": "사이드 패널: 변경 사항",
   "palette.cmd.panel.tree": "사이드 패널: 호출 트리",
+  "palette.cmd.panel.ext": "사이드 패널: {name}",
   "palette.cmd.file-mode": "파일 탭: 다음 모드",
   "palette.cmd.quickopen": "빠른 열기",
   "palette.cmd.next-waiting": "응답을 기다리는 다음 에이전트",

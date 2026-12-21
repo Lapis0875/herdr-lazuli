@@ -152,3 +152,18 @@ test('herdrPanels: drops lazuli-owned entries from Herdr\'s panel list, keeps or
  const r=herdrPanels(deepFreeze(input),deepFreeze(own));
  assert.deepEqual(r,['files','changes']); assert.deepEqual({input,own},before,'frozen inputs unchanged'); assert.notEqual(r,input);
 });
+
+test('children declared by another mod (live stack ids) are restored per space and herdrPanels takes the live ids as the own list',()=>{
+ const kids=deepFreeze([...CHILDREN,'plan']), stored=deepFreeze({A:'files',B:'plan'});
+ const r=stepPanelMemory(deepFreeze({space:'A',pending:null}),deepFreeze({children:kids,space:'B',shown:'files',stored,now:0}));
+ assert.deepEqual(r.command,{kind:'show',child:'plan'},'switch restores the extension child');
+ // Same entry with the child gone from the live stack: the panel closes, and the saved value is kept for a layout that has it.
+ const gone=stepPanelMemory(deepFreeze({space:'A',pending:null}),deepFreeze({children:CHILDREN,space:'B',shown:'files',stored,now:0}));
+ assert.deepEqual(gone.command,{kind:'hide'});
+ const kept=stepPanelMemory(deepFreeze({space:'B',pending:null}),deepFreeze({children:CHILDREN,space:'B',shown:null,stored,now:5000}));
+ assert.equal(kept.save,null,'a hidden panel does not overwrite a saved child missing from children');
+ const saved=stepPanelMemory(deepFreeze({space:'B',pending:null}),deepFreeze({children:kids,space:'B',shown:'plan',stored:{B:'files'},now:0}));
+ assert.deepEqual(saved.save,{B:'plan'},'an open extension child is remembered');
+ const own=deepFreeze(kids.filter(p=>p!=='files'&&p!=='changes')); // as sys/panel-memory.js builds it: PANELS ∪ live ids, minus Herdr's own files and changes
+ assert.deepEqual(herdrPanels(deepFreeze(['files','plan','other']),own),['files','other'],'files stays (Herdr\'s own panel); the extension entry and lazuli names go');
+});

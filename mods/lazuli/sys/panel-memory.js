@@ -17,6 +17,7 @@ import { checking, layout, machines, run, setShared, shared, spaces } from "herd
 import { KEY, NODE, PANELS } from "./state.js";
 import { activeChild, findNode, hideInCenter, showCenter } from "./bus.js";
 import { herdrPanels, intendPanel, prunePanels, stepPanelMemory } from "../core/panel-memory.js";
+import { panelChildIds } from "../core/panel-ext.js";
 
 const log = (msg) => console.log(`[lazuli/panel-memory] ${msg}`);
 const errText = (e) => e?.message ?? String(e);
@@ -26,8 +27,10 @@ let state = { space: null, pending: null, intent: null };
 
 // Herdr's shared list of the panels its layouts may restore (its `sheet-tabs` mod reads it). An older lazuli added its
 // own panels there and took them out again in views/activity.js close(); that code is gone, so the entries it left
-// would stay for good and let Herdr's layouts select a child they have no node for. Files and Changes are Herdr's own
-// panels and stay. Cleaned once per load, on the first sync outside `herdr-app check`.
+// would stay for good and let Herdr's layouts select a child they have no node for. The entries cleaned are the
+// built-in panels and every other child of the shown `panel-body` stack (a tab another mod adds to the layout,
+// core/panel-ext.js); Files and Changes are Herdr's own panels and stay. Cleaned once per load, on the first sync
+// outside `herdr-app check`.
 const HERDR_PANELS = "workspace.panels";
 let herdrCleaned = false;
 
@@ -39,30 +42,33 @@ export function intend(child) {
 }
 
 /** One step at time `now` (ms). Returns {pending}: true while a restore waits for the panel to show what it asked for,
- *  so the caller renders again a second later to settle it. Without a `panel` node in the shown layout, or under
+ *  so the caller renders again a second later to settle it. The panel's children are those of the shown `panel-body`
+ *  stack, the built-ins and any another mod adds to the layout. Without a `panel` node in the shown layout, or under
  *  `herdr-app check`, it does nothing. */
 export function sync(now) {
   if (checking()) return { pending: false };
+  const root = layout();
+  const body = findNode(root, NODE.panelBody);
+  const children = panelChildIds(body);
   if (!herdrCleaned) {
     herdrCleaned = true;
     try {
-      const next = herdrPanels(shared(HERDR_PANELS), PANELS.filter((p) => p !== "files" && p !== "changes"));
+      const own = [...new Set([...PANELS, ...children])].filter((p) => p !== "files" && p !== "changes");
+      const next = herdrPanels(shared(HERDR_PANELS), own);
       if (next) setShared(HERDR_PANELS, next);
     } catch (e) {
       log(`cleaning ${HERDR_PANELS} failed: ${errText(e)}`);
     }
   }
-  const root = layout();
   const panel = findNode(root, NODE.panel);
   if (!panel) return { pending: false };
-  const body = findNode(root, NODE.panelBody);
   const list = spaces() ?? [];
   const stored = shared(KEY.panels);
   const step = stepPanelMemory(state, {
     space: list.find((s) => s.active)?.id ?? null,
     shown: panel.hidden ? null : body?.active ?? null,
     stored,
-    children: PANELS,
+    children,
     now,
   });
   state = step.state;

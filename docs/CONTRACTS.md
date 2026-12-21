@@ -1276,8 +1276,9 @@ export function sync(now): {pending: boolean}
 export function intend(child): void   // an explicit open of the panel on `child` (bus.js openPanel, togglePanel)
 // show: layout.select panel-body + layout.show panel, then showCenter(center) if the center moved;
 // hide: bus.js hideInCenter("panel"); save: setShared("lazuli.panels", save); then prunePanels with the machines()
-// rule of ensure(). Once per load it also removes lazuli's former entries (PANELS minus files and changes) from
-// Herdr's `workspace.panels` with herdrPanels. Nothing under checking().
+// rule of ensure(). Once per load it also removes lazuli's former entries (PANELS and every other child of the shown
+// panel-body stack, minus files and changes) from Herdr's `workspace.panels` with herdrPanels. The panel's `children`
+// are panelChildIds of the shown panel-body stack ("Panel extensions"). Nothing under checking().
 ```
 
 ### Views and wiring
@@ -1293,3 +1294,79 @@ export function intend(child): void   // an explicit open of the panel on `child
   and the palette's space rows (`sys/search.js` space entries carry `space: id`) draw `SpaceMark`.
 - `views/shell/menus.js` `spaceItems` adds "Color and icon…" (`{kind: "space-mark", space}`, `actions.js` → popup);
   `views/shell/services.js` handles `lazuli.space-mark` (dialog for the active space, a toast when there is none).
+
+## Panel extensions (2026-12-17)
+
+Another mod can add a tab to lazuli's side panel by adding a child to the `panel-body` stack of the installed
+`layouts/lazuli.json`. The data lives in the layout only: nothing registers at run time, and lazuli never writes these
+nodes. Whoever installs the other mod adds the node, and its uninstaller removes it. lazuli reads it from `layout()` on
+render: the rail, the palette, `lazuli.panel:<id>` and the panel memory each read the shown `panel-body` node.
+
+```json
+{ "id": "<child>", "type": "block",
+  "content": { "mod": "<any mod>",
+    "props": { "...": "the mod's own props",
+      "panel": { "icon": "<lazuli icon name>", "label": "Text" | {"en": "…", "ko": "…"}, "key": "⌘5" } } } }
+```
+
+- **Valid when:** `id` matches `^[a-z][a-z0-9-]*$` and is not a built-in child (`PANELS`: `review`, `files`,
+  `changes`, `tree`); `icon` is a lazuli icon name (a file of `mods/lazuli/ui/icons/` without `.svg`), checked by its
+  format `^[a-z0-9-]+$` only: lazuli does not check that the file exists. A name with no file still gives the rail
+  button (`ui/kit.js` `IconButton` → `Icon(name)` = `svg("mods/lazuli/ui/icons/<name>.svg")`) with its size, label,
+  tooltip, badge and click, but draws no glyph [INFERENCE: `svg()` of a missing file is not documented]. The other
+  mod's installer checks that its icon names exist in the installed lazuli. `label` is a non-empty string, or an object
+  with a non-empty string `en` (shown as the entry for lazuli's language when that is a non-empty string, else `en`).
+  `key` is an optional display string for the tooltip; the binding itself goes in `keys.json` (`"cmd-5":
+  "lazuli.panel:<id>"`, section `layout:lazuli`).
+- **Effects of a valid declaration:**
+  1. A rail entry after the built-ins, in stack order (`views/activity.js`): the declared icon, the label, the tooltip
+     `<label>  <key>` (`shell.activity.hide` while shown), and a badge from shared `lazuli.badge.<id>` = {count, tone}
+     as for the built-ins. A click runs `togglePanelChild(id)`.
+  2. A palette row after the built-in side panel rows (`sys/search.js`): `t("palette.cmd.panel.ext", {name: label})`,
+     id `cmd:panel:<id>`, running `lazuli.panel:<id>`, with the key `keys.json` binds to that action.
+  3. `lazuli.panel:<id>` toggles it like ⌘1–4.
+  4. The panel memory restores it per space.
+- `lazuli.panel:<id>` and the panel memory act on **every** child of the shown stack, declared or not: a child with an
+  invalid or missing `panel` prop has no rail or palette entry but is selectable by command.
+
+### core/panel-ext.js — pure
+
+```js
+// bodyNode: the panel-body stack node as layout() gives it: {id: "panel-body", type: "stack", active, children: [...]},
+// each child {id, type, content: {mod, props}}
+export function panelChildIds(bodyNode): string[]   // the id of every child with a string id, in stack order; [] otherwise
+export function panelExtensions(bodyNode, builtins /*string[]; non-array = none*/, lang /*"en" | "ko"*/)
+  : {id, mod: string | null, icon, label, key: string | null}[]   // valid declarations above, in stack order; [] for a non-object bodyNode
+export function isPanelChild(arg, ids): boolean     // arg is a non-empty string and ids is an array containing it
+```
+
+`mod` is `content.mod` when a string, else null. `key` is the declared string, else null (an invalid `key` does not void
+the entry). Invalid or undeclared children are left out; built-in ids are left out even with a valid declaration.
+
+### Wiring
+
+- `sys/state.js` `PREFIXED["panel:"] = OWNER.status`: `parseCommand("panel:x")` → `{name: "panel", arg: "x", owner:
+  "status"}`; `"panel:"` → null; the exact built-ins `panel:review` … `panel:tree` still match `COMMANDS` first (`{name:
+  "panel:tree", arg: null}`), and `panel` alone stays `{name: "panel", arg: null}`.
+- `sys/bus.js` built-in route `panel`: no arg → `togglePanel()`; else `togglePanelChild(arg)` when
+  `isPanelChild(arg, panelChildIds(layoutNode("panel-body")))`, else it passes the command on (no handler takes it, so
+  nothing happens).
+- `views/activity.js` render: `panelExtensions(layoutNode(props.stack ?? "panel-body"), PANELS, language())` after
+  `ITEMS`.
+- `sys/search.js` `panelEntries`: `panelExtensions(findNode(layout(), "panel-body"), PANELS, language())`.
+- `sys/panel-memory.js` `sync`: `children = panelChildIds(findNode(layout(), "panel-body"))`; the once-per-load
+  `workspace.panels` cleanup takes `PANELS` plus those ids, minus `files` and `changes`.
+- Catalogs: `palette.cmd.panel.ext` ({name}) in `palette.en.js` and `palette.ko.js`.
+
+### Absent or removed
+
+- No extension child in the layout: the rail, the palette, the commands and the panel memory are as before.
+- No node with that id: no rail or palette entry, and `lazuli.panel:<id>` does nothing.
+- A saved `lazuli.panels` value for a child that is gone: a switch to that space closes the panel, and the entry is kept
+  for a layout that has the child (`stepPanelMemory`, "a hidden panel never overwrites a stored child missing from
+  `children`").
+- Node present with an invalid `panel` prop: selectable by command only.
+- Node present but its mod folder deleted: the rail entry stays and Herdr draws its block for a missing mod
+  [INFERENCE: not observed]; the other mod's uninstaller removes the node.
+- A child of the shown stack that another mod also lists in Herdr's `workspace.panels` loses that entry once per load
+  (the cleanup above).

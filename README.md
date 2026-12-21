@@ -60,6 +60,15 @@ part of it. A one-time migration brings your to-do list, routines, sidebar pins 
   under the terminal that started them, live. A row opens its task, shared context and result; "Open Transcript"
   follows a subagent's transcript read-only. The run view shows one run as cards, also in a window of its own.
 
+**Side-panel tabs from other mods.** Another mod can add its own tab to the side panel: its installer adds a block to
+the `panel-body` stack of the installed `layouts/lazuli.json` with `props.panel = {icon, label, key}` (`icon` one of
+lazuli's icon names, `label` a text or `{"en": …, "ko": …}`, `key` the shortcut shown with it, optional). The block's id
+(lowercase letters, digits and `-`, starting with a letter, not one of lazuli's own tabs) names the tab: the rail shows
+it after lazuli's tabs, the palette lists it, `lazuli.panel:<id>` toggles it, and each space remembers it like the
+others. The shortcut itself is a key in the `layout:lazuli` section of `keys.json`. lazuli's installer keeps such
+blocks, and the keys other mods added to that section, when it updates lazuli. The rules are in
+[docs/CONTRACTS.md](docs/CONTRACTS.md), "Panel extensions".
+
 **File tabs.** A file opens as a Herdr tab in the center. A single click opens the space's preview tab (an eye in the
 tab row; its Herdr name starts with `◦`), reused for the next file; a double click or your first edit pins it. A file
 already open gets its tab focused. Unsaved edits show as a ring in the tab row and `●` elsewhere. ⌘⇧V cycles the modes,

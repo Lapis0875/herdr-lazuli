@@ -1,16 +1,19 @@
 // The activity rail at the right edge of the main area (DESIGN D3, mockup A): Review, Files, Changes and the call
-// tree, visible on every center view. A click opens the panel on that tab (from Home, Inbox, To-do or Routines it
-// switches the center to the work view first); clicking the tab the panel shows hides the panel (sys/bus.js
-// togglePanelChild, the same as ⌘1–4). Badges: the call tree's running or failed subagents (sys/scan.js badge()),
-// and for the other tabs whatever their views publish as shared `lazuli.badge.<tab>` = {count, tone}.
+// tree, visible on every center view, then the side panel tabs other mods declare in the layout's `panel-body` stack
+// (core/panel-ext.js, docs/CONTRACTS.md "Panel extensions"), in stack order. A click opens the panel on that tab (from
+// Home, Inbox, To-do or Routines it switches the center to the work view first); clicking the tab the panel shows hides
+// the panel (sys/bus.js togglePanelChild, the same as ⌘1–4). Badges: the call tree's running or failed subagents
+// (sys/scan.js badge()), and for the other tabs whatever their views publish as shared `lazuli.badge.<tab>` = {count,
+// tone}.
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { props, shared } from "herdr";
-import { NODE } from "../sys/state.js";
-import { activeChild, panelVisible, togglePanelChild } from "../sys/bus.js";
+import { NODE, PANELS } from "../sys/state.js";
+import { layoutNode, panelVisible, togglePanelChild } from "../sys/bus.js";
 import * as scan from "../sys/scan.js";
-import { t } from "../core/i18n.js";
+import { panelExtensions } from "../core/panel-ext.js";
+import { language, t } from "../core/i18n.js";
 import { tokens } from "../ui/tokens.js";
 import { ViewRoot, IconButton } from "../ui/kit.js";
 
@@ -47,7 +50,10 @@ export default class Activity {
 
   render(_cx) {
     const k = tokens();
-    const shown = panelVisible() ? activeChild(this.props.stack ?? NODE.panelBody) : null;
+    const body = layoutNode(this.props.stack ?? NODE.panelBody);
+    const shown = panelVisible() ? body?.active ?? null : null;
+    // The built-ins, then the tabs other mods declare in the shown stack, with their own icon, label and key.
+    const items = [...ITEMS, ...panelExtensions(body, PANELS, language()).map((e) => ({ child: e.id, icon: e.icon, key: e.key, label: e.label }))];
     return ViewRoot("lz-activity", { bg: CLEAR })
       .items_center()
       .pt(8)
@@ -55,15 +61,15 @@ export default class Activity {
       .role("toolbar")
       .accessibility_label(t("shell.activity.label"))
       .children(
-        ITEMS.map((item) => {
-          const label = t(`shell.activity.${item.child}`);
+        items.map((item) => {
+          const label = item.label ?? t(`shell.activity.${item.child}`);
           const on = shown === item.child;
           const b = this.badge(item.child);
           const button = IconButton(`act-${item.child}`, item.icon, label, {
             size: "lg",
             iconSize: 17,
             selected: on,
-            tooltip: `${on ? t("shell.activity.hide", { name: label }) : label}  ${item.key}`,
+            tooltip: `${on ? t("shell.activity.hide", { name: label }) : label}${item.key ? `  ${item.key}` : ""}`,
             onClick: () => togglePanelChild(item.child),
           });
           if (!b) return button;

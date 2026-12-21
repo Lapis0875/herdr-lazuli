@@ -8,6 +8,7 @@
 
 import { run, layout, focused, shared } from "herdr";
 import { KEY, NODE, CENTER, PANELS, OWNER, parseCommand } from "./state.js";
+import { isPanelChild, panelChildIds } from "../core/panel-ext.js";
 // A cycle (panel-memory.js imports this module): both only call each other's functions at run time.
 import { intend } from "./panel-memory.js";
 
@@ -87,9 +88,10 @@ export function togglePanel() {
   showWork();
 }
 
-/** The side panel on that child (`review`, `files`, `changes`, `tree`), and the work view. Tells the panel memory first
- *  (sys/panel-memory.js intend, DESIGN F4), so a space switch in the same moment (an agent's call tree opened on
- *  another space, sys/scan.js) keeps this child instead of restoring that space's saved panel. */
+/** The side panel on that child (`review`, `files`, `changes`, `tree`, or another child of the live stack), and the work
+ *  view. Tells the panel memory first (sys/panel-memory.js intend, DESIGN F4), so a space switch in the same moment (an
+ *  agent's call tree opened on another space, sys/scan.js) keeps this child instead of restoring that space's saved
+ *  panel. */
 export function openPanel(child) {
   intend(child);
   run("layout.select", { stack: NODE.panelBody, child });
@@ -97,7 +99,8 @@ export function openPanel(child) {
   showWork();
 }
 
-/** ⌘1–4: opens the panel on that child; pressing the shown child's key hides the panel, the center staying put. */
+/** ⌘1–4 (and `lazuli.panel:<child>` for another child of the live stack, the rail's extension items): opens the panel
+ *  on that child; pressing the shown child's key hides the panel, the center staying put. */
 export function togglePanelChild(child) {
   if (panelVisible() && activeChild(NODE.panelBody) === child) hideInCenter(NODE.panel);
   else openPanel(child);
@@ -150,7 +153,9 @@ const BUILTIN = {
   "go:routines": () => showCenter("routines"),
   "go:assistant": () => showCenter("assistant"),
   "agent-view": () => toggleAgentView(),
-  panel: () => togglePanel(),
+  // `panel` alone toggles the side panel; `panel:<child>` (state.js PREFIXED) toggles any other child the shown
+  // `panel-body` stack holds (core/panel-ext.js, docs/CONTRACTS.md "Panel extensions"), else passes on.
+  panel: (arg) => (arg === null ? togglePanel() : isPanelChild(arg, panelChildIds(layoutNode(NODE.panelBody))) ? togglePanelChild(arg) : false),
   ...Object.fromEntries(PANELS.map((child) => [`panel:${child}`, () => togglePanelChild(child)])),
   target: (arg) => {
     if (!CENTER.includes(arg)) return false;

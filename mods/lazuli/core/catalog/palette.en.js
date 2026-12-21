@@ -27,6 +27,7 @@ export default {
   "palette.cmd.panel.files": "Side panel: Files",
   "palette.cmd.panel.changes": "Side panel: Changes",
   "palette.cmd.panel.tree": "Side panel: Call tree",
+  "palette.cmd.panel.ext": "Side panel: {name}",
   "palette.cmd.file-mode": "File tab: next mode",
   "palette.cmd.quickopen": "Quick open",
   "palette.cmd.next-waiting": "Next agent waiting for you",

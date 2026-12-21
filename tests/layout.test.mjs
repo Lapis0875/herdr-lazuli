@@ -74,3 +74,12 @@ test('sheet and space marks: views and the space-mark command',async()=>{
  const views=await viewNames(); for(const v of ['tabs','space-mark']) assert.ok(views.has(v),`VIEWS has ${v}`);
  assert.deepEqual(parseCommand('space-mark'),{name:'space-mark',arg:null,owner:'status'}); assert.ok(isAction('lazuli.space-mark'));
 });
+test('panel commands: panel:<child> reaches the status owner with the child as arg; built-ins and bare forms unchanged',()=>{
+ assert.deepEqual(parseCommand('panel:x'),{name:'panel',arg:'x',owner:'status'});
+ assert.deepEqual(parseCommand('panel:plan'),{name:'panel',arg:'plan',owner:'status'}); assert.deepEqual(parseCommand('panel:my-panel'),{name:'panel',arg:'my-panel',owner:'status'});
+ assert.equal(parseCommand('panel:'),null,'an empty child is not a command');
+ for(const b of ['review','files','changes','tree']) assert.deepEqual(parseCommand(`panel:${b}`),{name:`panel:${b}`,arg:null,owner:'status'},`built-in ${b} still matches the table first`);
+ assert.deepEqual(parseCommand('panel'),{name:'panel',arg:null,owner:'status'});
+ assert.ok(isAction('lazuli.panel:plan')); assert.ok(isAction('lazuli.panel:tree')); assert.ok(!isAction('lazuli.panel:'));
+ assert.equal(parseCommand('panels:x'),null,'the prefix needs its colon and exact name');
+});
