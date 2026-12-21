@@ -32,6 +32,7 @@ import * as fleet from "../sys/fleet.js";
 import { registry, isDirty } from "../sys/filetabs.js";
 import { programInk } from "../core/ink.js";
 import { dragOrder, ghostPlace, grabOf, insertionIndex, moveIndex, startsDrag } from "../core/tab-drag.js";
+import { swipeStep } from "../core/tab-swipe.js";
 import { tabLabel } from "../core/tab-label.js";
 import { t } from "../core/i18n.js";
 import { tokens } from "../ui/tokens.js";
@@ -121,28 +122,17 @@ export default class Tabs {
     });
   }
 
-  // One tab per wheel notch. A touchpad or smooth-scrolling mouse sends many small events per gesture: a short swipe
-  // or one smoothed notch (about 25 px) switches one tab, a longer swipe keeps going a tab per 60 px, at most one
-  // every 100 ms so each shows.
+  // One tab per wheel notch (core/tab-swipe.js swipeStep decides the steps of a touchpad or smooth-scrolling mouse:
+  // 20 px for the first, 60 for each further, at most one every 100 ms, the way the gesture's gathered amount points).
   wheel(e) {
     if (this.preview) return;
     if (e.delta_lines) {
       if (e.delta_lines.y) run(e.delta_lines.y > 0 ? "tab.prev" : "tab.next");
       return;
     }
-    const s = this.swipe;
-    const now = Date.now();
-    const dy = e.delta?.y ?? 0;
-    // Phases often arrive only as moves (a macOS touchpad included): a pause or a turn starts a new gesture.
-    if (e.touch_phase === "started" || now - s.at > 250 || dy * s.acc < 0) Object.assign(s, { acc: 0, steps: 0 });
-    s.at = now;
-    s.acc += dy;
-    const need = s.steps ? 60 : 20;
-    if (Math.abs(s.acc) < need || now - s.last < 100) return;
-    s.acc -= Math.sign(s.acc) * need;
-    s.steps++;
-    s.last = now;
-    run(dy > 0 ? "tab.prev" : "tab.next");
+    const r = swipeStep(this.swipe, e.delta?.y, e.touch_phase, Date.now());
+    this.swipe = r.swipe;
+    if (r.step) run(r.step > 0 ? "tab.prev" : "tab.next");
   }
 
   /** Shows the tab in the work view. The work view's agent child keeps the focused agent's pane (and so its tab)

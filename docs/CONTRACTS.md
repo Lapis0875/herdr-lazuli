@@ -429,6 +429,24 @@ moveIndex("a", 2, [{id: "a"}, {id: "b"}, {id: "c"}]) // → 3   moveIndex("a", 9
 dragOrder([a, b, c], "a", 1) // → [b, null, c]   dragOrder([a, b, c], "x", 1) // → [a, b, c] (a copy)
 ```
 
+## tab-swipe.js
+
+The tab row's wheel and swipe steps for pixel deltas (`views/tabs.js` `wheel`; a line delta steps one tab per notch there and does not come here). Imports nothing. The direction comes from the gesture's gathered amount, not the last event's, so a late event without movement never steps back.
+
+```js
+export function swipeStep(swipe: {acc, steps, at, last}, dy, phase, now): {swipe: {acc, steps, at, last}, step: -1|0|1}
+```
+- `swipe` is the previous state: the amount gathered, the steps taken in the gesture, the last event's time and the last step's time; a missing or not finite field counts as 0. The result's `swipe` is a new object; the input is never mutated.
+- `dy` not a finite number or 0, or `now` not a finite number: ignored, `{swipe: <the input state, fields normalized>, step: 0}`.
+- A new gesture (`acc = 0`, `steps = 0`) when `phase === "started"`, `now − at > 250` or `dy × acc < 0`. Then `at = now`, `acc += dy`, `need = steps ? 60 : 20`.
+- `|acc| < need` or `now − last < 100`: `step` 0 (the new `acc` and `at` kept). Else `dir = sign(acc)` (before subtracting), `acc −= dir × need`, `steps += 1`, `last = now`, `step = dir`. `views/tabs.js` runs `tab.prev` for 1 and `tab.next` for −1.
+
+```js
+swipeStep({acc: 0, steps: 0, at: 0, last: 0}, 25, "started", 1000) // → {swipe: {acc: 5, steps: 1, at: 1000, last: 1000}, step: 1}
+swipeStep({acc: 65, steps: 1, at: 1000, last: 1000}, 0, undefined, 1150) // → {swipe: {acc: 65, steps: 1, at: 1000, last: 1000}, step: 0}
+swipeStep({acc: 65, steps: 1, at: 1000, last: 1000}, 1, undefined, 1150) // → {swipe: {acc: 6, steps: 2, at: 1150, last: 1150}, step: 1}
+```
+
 ## tabs-reg.js
 
 ```js
