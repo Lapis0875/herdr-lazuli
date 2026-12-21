@@ -101,7 +101,8 @@ already open gets its tab focused. Unsaved edits show as a ring in the tab row a
 - **Tab row and sheet.** The work view is one sheet with rounded corners, and the active tab is part of it. A
   full-screen program that paints its own background (btop, Vim) colors the tab, the pane header and the sheet alike,
   with the header's text in black or white. Pane headers show the program, then its folder and branch. Drag tabs to
-  reorder, double-click to rename, scroll the row a tab at a time. Each space reopens the side panel it last showed.
+  reorder (the other tabs make room as you drag), double-click to rename, scroll the row a tab at a time. Each space
+  reopens the side panel it last showed.
 - **Space colors and icons.** Every space has a tile in its color, with the icon you chose, else the emoji its name
   starts with, else its first letter. Right-click a space › "Color and icon…", or the palette command "Space: Color and
   icon", picks from six colors and 36 icons. The colors are Herdr's own, so its main layout shows the same ones.

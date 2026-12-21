@@ -403,6 +403,32 @@ copyNotice([{from: "/a", ok: true}, {from: "/b/x", taken: true}]) // → {key: "
 copyArgs('[["/tmp/a"],""]') // → [["/tmp/a"], ""]   copyArgs('[["/tmp/a","relative"],""]') // → [null, null]   copyArgs('[[],"lib"]') // → [null, null]   dropRefusal(null) // → "none"
 ```
 
+## tab-drag.js
+
+Move by drag in the tab row (`views/tabs.js` runs it; `views/panels/tab-ghost.js` draws the dragged tab, opaque with an accent ring). Imports `files-drag.js` only and re-exports its `DRAG_PX` and `startsDrag`: a left press on a tab arms a drag that starts once the pointer is `DRAG_PX` (4) from the press with the button still down. While it runs the tab's own slot is not drawn: the other tabs make room for it with an empty gap where it would land, and any left release moves it there. Sizes are logical px: event positions, event bounds and `on_size_change` sizes are window px, divided by `zoom()`; layout lengths and the scroll handle's `offset()`/`viewport_size()` are logical already. The ghost's place counts from the tab row's top left corner, the insertion rule from the start of the tab list's content.
+
+```js
+export { DRAG_PX, startsDrag } from "./files-drag.js"
+export function grabOf(event, zoom): null|{dx, dy, w}                     // where a left press on the tab took it, logical px
+export function ghostPlace(point, grab, box: {left, right, height, ghost}, zoom, last = null): null|{x, y}   // the dragged tab's place, whole logical px
+export function insertionIndex(center, widths, gap): number|null         // the gap's index among the other tabs, 0..widths.length
+export function moveIndex(fromId, k, tabs): number|null                   // 1-based `index` for `tab.move`: k + 1
+export function dragOrder(tabs, fromId, k): Array<tab|null>              // the row as drawn during the drag; null is the gap
+```
+- `grabOf`: `event` is a MouseButtonEvent on the tab element (window px). `dx = local_position.x / zoom`, `dy = local_position.y / zoom`, `w = bounds.width / zoom` (the host's ElementBounds `{x, y, width, height}`; `bounds.size.width` when `bounds` has no `width`). Null when `zoom` is not a finite number > 0, a needed number is missing or not finite, or `w <= 0`.
+- `ghostPlace`: `point` is the pointer in window px against the row (the row root's `on_window_mouse_move` `local_position`; only `point.x` is read); `grab` from `grabOf` (`dx` and `w` read); `box`, logical px in row coordinates: `[left, right]` the span the tab may cover (the tab list's visible part: the row's left padding to it plus the list's viewport width), `height` the row's, `ghost` the tab's (`TAB_HEIGHT`). `x = round(point.x / zoom − grab.dx)` clamped to `[box.left, max(box.left, box.right − grab.w)]`; `y = max(0, round(box.height − box.ghost))`, the tab line. Null when `zoom` is not a finite number > 0, `point.x`, `grab.dx`, `grab.w`, `box.left`, `box.right`, `box.height` or `box.ghost` is missing or not finite, or the place equals `last` (`{x, y}`), so the tab gets new props only when it moves a whole pixel.
+- `insertionIndex`: `center` (c) is the dragged tab's center in the tab list's content, `pointerX / zoom − grab.dx + grab.w / 2 − left + scroll.offset().x` (`left` the row root's left padding, where the list starts); `widths` the other tabs' slot widths in order; `gap` (G) the dragged tab's slot width. With `p_i = w_0 + … + w_{i−1}`, the count of i with `p_i + w_i / 2 < c − G / 2` (it grows with c, so it is also the first i where that fails; no state). Null when `center` or `gap` is not finite, `gap < 0`, `widths` is not an array, or a width is not a finite number ≥ 0.
+- `moveIndex`: `tabs` is the active space's tab list (objects with `id`). An integer `k` is first clamped to `[0, tabs.length − 1]` (the others' count), as `dragOrder` clamps it, so the drop goes where the gap is drawn even after another tab closed mid-drag. Then `k + 1`, the 1-based place the tab ends at; null when `tabs` is not an array, `fromId` is not a non-empty string that is an id in `tabs`, `k` is not an integer, or the clamped `k` is `fromId`'s index (nothing moves).
+- `dragOrder`: `tabs` without the `fromId` tab, with `null` inserted at `k` clamped to `[0, others.length]`; the tab objects are `tabs`' own, in order. A copy of `tabs` when `fromId` is not a non-empty string that is an id in `tabs` or `k` is not an integer; `[]` when `tabs` is not an array.
+
+```js
+grabOf({local_position: {x: 20, y: 10}, bounds: {x: 5, y: 0, width: 100, height: 35}}, 2) // → {dx: 10, dy: 5, w: 50}
+ghostPlace({x: 300}, {dx: 10, w: 50}, {left: 20, right: 420, height: 46, ghost: 35}, 2) // → {x: 140, y: 11}   with last {x: 140, y: 11} → null
+insertionIndex(35, [20, 20], 10) // → 1   insertionIndex(35.01, [20, 20], 10) // → 2   insertionIndex(0, [], 10) // → 0
+moveIndex("a", 2, [{id: "a"}, {id: "b"}, {id: "c"}]) // → 3   moveIndex("a", 9, [{id: "a"}, {id: "c"}]) // → 2   moveIndex("a", 0, [{id: "a"}, {id: "b"}]) // → null
+dragOrder([a, b, c], "a", 1) // → [b, null, c]   dragOrder([a, b, c], "x", 1) // → [a, b, c] (a copy)
+```
+
 ## tabs-reg.js
 
 ```js
