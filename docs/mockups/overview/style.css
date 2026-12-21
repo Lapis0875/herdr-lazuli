@@ -27,7 +27,7 @@ button { font: inherit; color: inherit; background: none; border: 0; text-align:
 
 /* ---------- kit pieces ---------- */
 .i { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
-.i.s12 { width: 12px; height: 12px; } .i.s13 { width: 13px; height: 13px; } .i.s17 { width: 17px; height: 17px; }
+.i.s12 { width: 12px; height: 12px; } .i.s13 { width: 13px; height: 13px; } .i.s15 { width: 15px; height: 15px; } .i.s17 { width: 17px; height: 17px; }
 .am { width: 14px; height: 14px; flex: none; }
 .am.omp { color: var(--omp-mark); }
 kbd { font-family: var(--font-mono); font-size: var(--font-size-xs); line-height: var(--line-height-xs); color: var(--text-tertiary); white-space: nowrap; flex: none; }
@@ -42,6 +42,7 @@ kbd { font-family: var(--font-mono); font-size: var(--font-size-xs); line-height
 .count.ring { position: absolute; top: -3px; right: -4px; border: 2px solid var(--bg-app); }
 .ib { width: var(--control-md); height: var(--control-md); flex: none; display: inline-flex; align-items: center; justify-content: center; position: relative; border-radius: var(--radius-md); border: 1px solid transparent; color: var(--text-secondary); }
 .ib.lg { width: var(--control-lg); height: var(--control-lg); }
+.ib.xs { width: var(--control-chip); height: var(--control-chip); border-radius: var(--radius-sm); }
 .ib.on { background: var(--bg-selected); color: var(--accent); }
 .ib.wait { color: var(--state-blocked); }
 .card { background: var(--bg-card); border: 1px solid var(--line-soft); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
@@ -85,39 +86,56 @@ kbd { font-family: var(--font-mono); font-size: var(--font-size-xs); line-height
 .space { height: 26px; flex: none; padding: 0 8px 0 6px; gap: 6px; display: flex; align-items: center; border-radius: var(--radius-md); color: var(--text-primary); }
 .space b { flex: none; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-medium); }
 .space .br { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--font-size-xs); color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A space's mark (ui/space-mark.js SpaceMark, 18 px in the tree): 5 px corners; a 12 px icon or the bold first letter
+   at 10.5 px in the tile's ink on its strong fill, or the leading emoji at 13 px on the fill at 18 %. The fill and ink
+   come from core/space-mark.js markOf. */
+.smark { width: 18px; height: 18px; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 5px; font-size: 10.5px; line-height: 18px; font-weight: var(--weight-bold); }
+.smark .i { width: 12px; height: 12px; }
+.smark.emoji { font-size: 13px; font-weight: var(--weight-regular); }
 .foot { height: 69px; flex: none; border-top: 1px solid var(--line-soft); padding: 4px 8px 8px; display: flex; flex-direction: column; }
 .frow { height: 28px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 8px; border-radius: var(--radius-md); color: var(--text-secondary); }
 .frow .trunc { flex: 1; }
 .frow.dim { color: var(--text-tertiary); }
 .herdr { height: 22px; padding: 0 6px; display: flex; align-items: center; border-radius: var(--radius-sm); font-size: var(--font-size-xs); color: var(--text-tertiary); flex: none; }
 
-/* ---------- main: top bar 42 px, body, status 34 px ---------- */
+/* ---------- main: top bar 46 px, body, status 34 px ---------- */
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.topbar { height: 42px; flex: none; display: flex; }
-.tabs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 6px 0 8px; overflow: hidden; }
-/* Herdr's own tab bar (the layout's `tabs` mod), as the app draws it. */
-.htab { height: 28px; flex: none; max-width: 230px; display: flex; align-items: center; gap: 7px; padding: 0 10px; border-radius: var(--radius-md); border: 1px solid transparent; color: var(--text-secondary); white-space: nowrap; }
-.htab .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.htab.on { background: var(--bg-raised); border-color: var(--line-soft); color: var(--text-primary); }
-.htab .x { color: var(--text-tertiary); }
-.hadd { width: 26px; height: 26px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); }
-.hpanel { height: 26px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: var(--radius-md); color: var(--text-secondary); white-space: nowrap; }
-.hpanel.on { background: var(--bg-selected); color: var(--text-primary); }
+.topbar { height: 46px; flex: none; display: flex; }
+/* lazuli's tab row (views/tabs.js) on the app's background: 35 px tabs standing on the bar's bottom edge. It starts
+   past the body's 8 px inset and the sheet's 10 px corner, so the first foot stands on the sheet's straight edge. */
+.tabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; padding: 0 8px 0 18px; overflow: hidden; }
+.slot { height: 35px; flex: none; display: flex; position: relative; }
+.slot.joined { padding: 0 9px; }
+.stab { height: 35px; flex: none; display: flex; align-items: center; gap: var(--space-md); padding: 0 var(--space-lg); border-radius: var(--radius-lg) var(--radius-lg) 0 0; color: var(--text-secondary); white-space: nowrap; }
+.stab .t { min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+/* The joined tab: the sheet's color, so it and the sheet read as one surface; its feet (ui/tab-foot-*.svg, 9 px)
+   round it into the sheet's top edge. */
+.stab.on { background: var(--bg-card); color: var(--text-primary); font-weight: var(--weight-medium); }
+.tab-foot { position: absolute; bottom: 0; width: 9px; height: 9px; color: var(--bg-card); }
+.tab-foot.left { left: 0; }
+.tab-foot.right { right: 0; }
+.tnew { height: 35px; flex: none; display: flex; align-items: center; padding-left: var(--space-xs); }
 .bell { width: 52px; flex: none; display: flex; align-items: center; justify-content: center; }
 .body { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 0 8px; }
-.work { flex: 1; min-width: 0; display: flex; gap: 8px; }
+/* The sheet (the layout's `work` row): the background color with 10 px corners cut on the canvas, and no border or
+   shadow (Herdr turns the cut off under either); the panel follows a 1 px divider. */
+.work { flex: 1; min-width: 0; display: flex; background: var(--bg-card); border-radius: var(--radius-lg); overflow: hidden; }
+.sheet-divider { width: 1px; flex: none; background: var(--line-soft); }
 
-/* ---------- the focused pane: 30 px header, then the terminal ---------- */
-.pane { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg-card); border: 1px solid var(--accent); border-radius: var(--radius-lg); overflow: hidden; }
-.ph { height: 30px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; border-bottom: 1px solid var(--line-soft); font-size: var(--font-size-sm); line-height: var(--line-height-sm); }
+/* ---------- the focused pane: its frame, the 32 px header, then the terminal ---------- */
+/* A lone pane's frame (the layout's `main` pane style): a 1 px border in the sheet's own color, and no accent ring
+   (`focus_lone: false`); the header has no rule under it. */
+.pane { flex: 1; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--bg-card); overflow: hidden; }
+.ph { height: 32px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; font-size: var(--font-size-sm); line-height: var(--line-height-sm); }
 .ph .nm { flex: none; max-width: 260px; font-weight: var(--weight-medium); color: var(--text-primary); white-space: nowrap; }
 .ph .ti { max-width: 280px; min-width: 0; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ph .cwd { flex: 1; min-width: 0; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ph .ctl { display: flex; align-items: center; gap: 2px; flex: none; }
 /* "terminal_padding": [14, 12]; the terminal font is the code font at 14 px (Herdr's default size), 17 px rows. The
-   transcript is scrolled to its end: rows stack from the bottom and the earliest leave the top. 15 px on top makes
-   the 792 px under the header hold exactly 45 rows, so no row shows cut in half. */
-.term { flex: 1; min-height: 0; padding: 15px 14px 12px; display: flex; flex-direction: column; font-family: var(--font-mono); font-size: 14px; line-height: 17px; color: var(--text-primary); font-variant-ligatures: none; }
+   786 px under the header (the 820 px sheet less the frame's two borders and the header) hold 44 whole rows inside the
+   12 px padding, and the 14 px left over sit under the last row, so no row shows cut in half. The transcript is
+   scrolled to its end: rows stack from the bottom and the earliest leave the top. */
+.term { flex: 1; min-height: 0; padding: 12px 14px 26px; display: flex; flex-direction: column; font-family: var(--font-mono); font-size: 14px; line-height: 17px; color: var(--text-primary); font-variant-ligatures: none; }
 .rows { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
 .tl { height: 17px; flex: none; white-space: pre; overflow: hidden; }
 .tl b { font-weight: 700; }
@@ -136,8 +154,8 @@ kbd { font-family: var(--font-mono); font-size: var(--font-size-xs); line-height
 .t-box { height: 35px; flex: none; margin: 8px 3px; padding: 0 10px; border: 1px solid var(--text-tertiary); border-radius: 6px; white-space: pre; overflow: hidden; display: flex; align-items: center; }
 .t-cursor { display: inline-block; width: 7px; height: 17px; vertical-align: top; background: var(--cursor); }
 
-/* ---------- the Files panel: 40 px header, 34 px root row, 24 px rows ---------- */
-.panel { width: 420px; flex: none; display: flex; flex-direction: column; overflow: hidden; }
+/* ---------- the Files panel on the sheet (1 px above and below): 40 px header, 34 px root row, 24 px rows ---------- */
+.panel { width: 420px; flex: none; display: flex; flex-direction: column; padding: 1px 0; overflow: hidden; }
 .fh { height: 40px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--line-soft); }
 .fh .ttl { flex: 1; font-size: var(--font-size-sm); line-height: var(--line-height-sm); font-weight: var(--weight-semibold); white-space: nowrap; }
 .froot { height: 34px; flex: none; display: flex; align-items: center; gap: 7px; padding: 0 12px; }

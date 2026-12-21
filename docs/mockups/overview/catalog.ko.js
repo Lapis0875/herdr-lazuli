@@ -1,12 +1,8 @@
 // Text the overview pictures show that lazuli's catalogs do not hold, Korean. Every UI string of lazuli itself comes
 // from mods/lazuli/core/catalog/ (i18n.js reads it); here are only the made-up scenario's words (tab titles the
-// agents chose, the coding agent's conversation) and Herdr's own tab bar, which Herdr draws in English in every
-// language. build.py checks that catalog.en.js has the same keys.
+// agents chose, the coding agent's conversation). build.py checks that catalog.en.js has the same keys.
 
 export default {
-  "overview.herdr.files": "Files",
-  "overview.herdr.changes": "Changes",
-
   "overview.tab.outbox": "아웃박스 백오프",
   "overview.tab.retryTests": "재시도 정책 테스트",
   "overview.tab.rateLimit": "레이트 리미터 리뷰",

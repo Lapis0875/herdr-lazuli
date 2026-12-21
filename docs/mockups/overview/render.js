@@ -1,13 +1,15 @@
 // Draws the whole lazuli window (layouts/lazuli.json) from the scenario (scene.js). Each function is one block of
 // the layout and follows its view's sizes and order: brand (views/brand.js), sidebar and its footer
-// (views/sidebar.js, views/shell/spaces.js), Herdr's tab bar and the bell (views/bell.js), the focused pane
-// (views/pane-head.js and a coding agent's terminal), the Files panel (views/files-tree.js,
-// views/panels/files-rows.js, files-parts.js), the activity rail (views/activity.js) and the status bar
-// (views/status.js). Kind icons come from the mod's own resolver, core/file-icons.js.
+// (views/sidebar.js, views/shell/spaces.js, the space tiles of ui/space-mark.js), the tab row (views/tabs.js) and the
+// bell (views/bell.js), the sheet (the layout's `work` row): the focused pane (its frame, views/pane-head.js and a
+// coding agent's terminal) and the Files panel (views/files-tree.js, views/panels/files-rows.js, files-parts.js); the
+// activity rail (views/activity.js) and the status bar (views/status.js). Kind icons come from the mod's own
+// resolver, core/file-icons.js; space tiles from core/space-mark.js.
 
 import { t } from "./i18n.js";
 import { SCENE } from "./scene.js";
 import { fileIcon, folderIcon } from "../../../mods/lazuli/core/file-icons.js";
+import { markOf } from "../../../mods/lazuli/core/space-mark.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const attr = (label) => `aria-label="${esc(label)}" title="${esc(label)}"`;
@@ -96,9 +98,24 @@ function tabRow(tab) {
   return `<div class="row tab ${tab.current ? "cur" : ""}" role="treeitem"><span class="lead">${dot(tab.status, t(`shell.agent.status.${tab.status}`))}${lead}</span><span class="lbl">${esc(label)}</span>${tabDetail(tab.detail)}</div>${subRows(tab.subs)}`;
 }
 
+/** tokens.js withAlpha: a #rrggbb color with a two-digit alpha. */
+const withAlpha = (hex, a) => `${hex}${Math.round(a * 255).toString(16).padStart(2, "0")}`;
+
+/** ui/space-mark.js SpaceMark at 18 px: the icon or the bold first letter in the tile's ink on its strong fill, or the
+ *  name's leading emoji on the fill at 18 %. Decorative: the row carries the name. */
+function spaceMark(m) {
+  const g = m.glyph;
+  if (g.kind === "emoji") return `<span class="smark emoji" style="background:${withAlpha(m.fill, 0.18)}" aria-hidden="true">${esc(g.text)}</span>`;
+  const inner = g.kind === "icon" ? icon(g.icon) : esc(g.text);
+  return `<span class="smark" style="background:${m.fill};color:${m.ink}" aria-hidden="true">${inner}</span>`;
+}
+
 function spaceRows(s) {
+  // The scene's color and icon stand for Herdr's `space.colors` and lazuli's `lazuli.space.icons`, keyed by space id.
+  const m = markOf({ id: s.name, name: s.name }, { [s.name]: s.color }, s.icon ? { [s.name]: s.icon } : {});
+  const branch = s.branch && s.branch !== s.name && s.branch !== m.label ? s.branch : "";
   const chev = mini(s.folded ? "chevron-right" : "chevron-down", t(s.folded ? "shell.sidebar.unfoldSpace" : "shell.sidebar.foldSpace"));
-  const head = `<div class="space" role="treeitem" title="${esc(t("shell.sidebar.spaceHint"))}">${chev}<b>${esc(s.name)}</b><span class="br">${esc(s.branch)}</span>${s.folded && s.status ? dot(s.status, t(`shell.agent.status.${s.status}`)) : ""}</div>`;
+  const head = `<div class="space" role="treeitem" aria-label="${esc(branch ? `${s.name}, ${branch}` : s.name)}" title="${esc(t("shell.sidebar.spaceHint"))}">${chev}${spaceMark(m)}<b>${esc(m.label)}</b><span class="br">${esc(branch)}</span>${s.folded && s.status ? dot(s.status, t(`shell.agent.status.${s.status}`)) : ""}</div>`;
   return head + (s.folded ? "" : s.tabs.map(tabRow).join(""));
 }
 
@@ -124,24 +141,35 @@ function sidebar() {
   </aside>`;
 }
 
-/* ---------- top bar: Herdr's tab bar, then the bell ---------- */
+/* ---------- top bar: the tab row, then the bell ---------- */
+
+/** One of the joined tab's feet (ui/tab-foot-*.svg): a concave arc in the sheet's color. */
+const foot = (side) => `<svg class="tab-foot ${side}" aria-hidden="true"><use href="#tab-foot-${side}"/></svg>`;
+
+/** views/tabs.js item: the program's icon (a file tab's eye or page), the label, its state, and × on the joined tab.
+ *  The center shows the work view, so the active tab joins the sheet: the sheet's color and a foot on each side. */
+function tabItem(tab) {
+  const label = tab.file ?? tab.name ?? t(tab.title);
+  const glyph = tab.file ? icon(tab.preview ? "eye" : "file-text") : mark(tab.mark);
+  const status = tab.status ? t(`shell.agent.status.${tab.status}`) : "";
+  const state = tab.status === "working" ? spinner(status, "s12") : tab.status === "blocked" || tab.status === "done" ? dot(tab.status, status, "s6") : "";
+  const close = tab.active ? ib("x", t("shell.tabs.close"), { size: "xs", iconCls: "s12" }) : "";
+  const says = [label, tab.preview && t("shell.sidebar.preview"), status].filter(Boolean).join(", ");
+  const el = `<div class="stab ${tab.active ? "on" : ""}" role="tab" aria-selected="${Boolean(tab.active)}" aria-label="${esc(says)}" title="${esc(label)}">${glyph}<span class="t">${esc(label)}</span>${state}${close}</div>`;
+  return tab.active ? `<div class="slot joined">${el}${foot("left")}${foot("right")}</div>` : `<div class="slot">${el}</div>`;
+}
 
 function topbar() {
-  const tabs = SCENE.tabs.map((tab) => {
-    const label = tab.file ? `• ${tab.file}` : tab.name ?? t(tab.title);
-    const lead = tab.file ? "" : mark(tab.mark);
-    const tail = tab.active ? `${tab.working ? spinner(t("shell.stage.working"), "s13") : ""}${icon("x", "s13 x")}` : "";
-    return `<div class="htab ${tab.active ? "on" : ""}" role="tab" aria-selected="${Boolean(tab.active)}">${lead}<span class="t">${esc(label)}</span>${tail}</div>`;
-  });
-  const switches = `<span class="hadd">${icon("plus")}</span><span class="hpanel on">${icon("file")}${esc(t("overview.herdr.files"))}</span><span class="hpanel">${icon("git-merge")}${esc(t("overview.herdr.changes"))}</span>`;
+  const add = `<span class="tnew">${ib("plus", t("shell.tabs.new"), { iconCls: "s15" })}</span>`;
   const n = SCENE.bell;
   const label = t("shell.bell.count", { count: n });
   const bell = ib(n ? "bell-dot" : "bell", `${label} · ${t("shell.bell.hint")}`, { cls: n ? "wait" : "", iconCls: "s17", extra: n ? count(n, "wait ring") : "" });
-  return `<header class="topbar"><div class="tabs" role="tablist" data-fit>${tabs.join("")}<span class="sp"></span>${switches}</div><div class="bell">${bell}</div></header>`;
+  return `<header class="topbar"><div class="tabs" role="tablist" aria-label="${esc(t("shell.tabs.label"))}" data-fit>${SCENE.tabs.map(tabItem).join("")}${add}<span class="sp"></span></div><div class="bell">${bell}</div></header>`;
 }
 
 /* ---------- the focused pane: header and terminal ---------- */
 
+/** views/pane-head.js: the program and its title, then `~/folder · branch`, its state, and (focused) its controls. */
 function paneHead() {
   const p = SCENE.pane;
   const title = t(p.title);
@@ -154,7 +182,8 @@ function paneHead() {
     ["x", t("shell.pane.close")],
   ].map(([glyph, label]) => ib(glyph, label)).join("");
   const status = p.status === "working" ? spinner(t("shell.stage.working"), "s12") : "";
-  return `<div class="ph">${mark(p.mark)}<span class="nm">${esc(p.program)}</span><span class="ti">${esc(title)}</span><span class="cwd">${esc(p.cwd)}</span>${status}<span class="ctl">${controls}</span></div>`;
+  const where = [p.cwd, p.branch].filter(Boolean).join(" · ");
+  return `<div class="ph">${mark(p.mark)}<span class="nm">${esc(p.program)}</span><span class="ti">${esc(title)}</span><span class="cwd">${esc(where)}</span>${status}<span class="ctl">${controls}</span></div>`;
 }
 
 /** Display columns of a string: Hangul and other wide characters take two, as in a terminal. */
@@ -214,6 +243,7 @@ function transcript() {
   return L.join("");
 }
 
+/** The lone pane in its frame (the layout's `main` pane style): the header, then the terminal. */
 function pane() {
   const box = `<div class="t-box"><span><span class="t-dim">&gt;</span> <span class="t-cursor"></span></span></div>`;
   const hint = `<div class="tl">  <span class="t-mode">${cell("⏵")}${cell("⏵")} accept edits on</span> <span class="t-dim">(shift+tab to cycle)</span></div>`;
@@ -272,7 +302,7 @@ function filesPanel() {
   const head = `<div class="fh"><span class="ttl">${esc(t("files.title"))}</span>${ib("file-plus", t("files.new"))}${ib("folder-plus", t("files.mkdir"))}${ib("chevrons-down-up", t("files.collapse"))}</div>`;
   const root = `<div class="froot" title="${esc(`~/code/${f.root.name} · ${project}`)}">${kindIcon(look)}<b>${esc(f.root.name)}</b><span class="sp"></span><span class="br">${esc(f.root.branch)}</span></div>`;
   const rows = fileRows(f.entries, "", 0, { files: f, folderMarks: folderMarks(f.marks) }, []).join("");
-  return `<section class="panel card" aria-label="${esc(t("files.title"))}">${head}${root}<div class="ftree" role="tree" aria-label="${esc(t("files.title"))}">${rows}</div></section>`;
+  return `<section class="panel" aria-label="${esc(t("files.title"))}">${head}${root}<div class="ftree" role="tree" aria-label="${esc(t("files.title"))}">${rows}</div></section>`;
 }
 
 /* ---------- activity rail ---------- */
@@ -318,6 +348,9 @@ function statusbar() {
 
 /* ---------- the window ---------- */
 
+/** The sheet (the layout's `work` row): the view, a 1 px divider, then the panel. */
+const sheet = () => `<div class="work">${pane()}<div class="sheet-divider"></div>${filesPanel()}</div>`;
+
 export function screen() {
   return `<div class="window">
     <div class="lights" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -325,7 +358,7 @@ export function screen() {
     <div class="divider"></div>
     <div class="main">
       ${topbar()}
-      <div class="body"><div class="work">${pane()}${filesPanel()}</div>${rail()}</div>
+      <div class="body">${sheet()}${rail()}</div>
       ${statusbar()}
     </div>
   </div>`;

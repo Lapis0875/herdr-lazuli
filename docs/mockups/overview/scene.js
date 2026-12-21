@@ -14,8 +14,11 @@ export const SCENE = {
     assistant: { dot: "working" },
   },
 
-  /** The space tree (views/shell/spaces.js): machines, spaces, their tabs. `detail` is what the row shows on the
-   *  right: a duration, "needs you", "preview" or a PR. */
+  /** The space tree (views/shell/spaces.js): machines, spaces, their tabs. A space's `color` is what Herdr's shared
+   *  `space.colors` holds for it (new spaces take the six colors in Herdr's order) and `icon` what lazuli's
+   *  `lazuli.space.icons` holds; core/space-mark.js turns them into the tile: the icon, else the emoji the name starts
+   *  with, else the first letter. `detail` is what a tab row shows on the right: a duration, "needs you", "preview" or
+   *  a PR. */
   machines: [
     {
       name: null,
@@ -23,6 +26,8 @@ export const SCENE = {
         {
           name: "tidewater",
           branch: "feat/offline-sync",
+          color: "ansi6",
+          icon: "cloud",
           tabs: [
             {
               status: "working",
@@ -41,37 +46,41 @@ export const SCENE = {
         {
           name: "orbit-api",
           branch: "main",
+          color: "ansi3",
+          icon: "rocket",
           tabs: [
             { status: "done", mark: "omp", title: "overview.tab.rateLimit", detail: { pr: 128 } },
             { status: "idle", mark: "terminal", name: "2" },
           ],
         },
         {
-          name: "fieldnotes",
+          name: "📝 fieldnotes",
           branch: "docs/search",
+          color: "ansi4",
           tabs: [
             { status: "working", mark: "codex", title: "overview.tab.searchIndex", detail: { minutes: 4 } },
             { status: "idle", mark: "claude", title: "overview.tab.changelog" },
           ],
         },
-        { name: "paperplane", branch: "release/2.4", folded: true, status: "done" },
+        { name: "paperplane", branch: "release/2.4", color: "ansi5", folded: true, status: "done" },
       ],
     },
-    { name: "buildbox", spaces: [{ name: "ingest", branch: "main", tabs: [{ status: "working", mark: "omp", title: "overview.tab.backfill", detail: { minutes: 41 } }] }] },
+    { name: "buildbox", spaces: [{ name: "ingest", branch: "main", color: "ansi2", tabs: [{ status: "working", mark: "omp", title: "overview.tab.backfill", detail: { minutes: 41 } }] }] },
   ],
 
-  /** Herdr's tab bar: the focused space's tabs, then its panel switch (Files open). */
+  /** The tab row (views/tabs.js): the focused space's tabs, the active one joined to the sheet, each with its state;
+   *  then `+`. */
   tabs: [
-    { mark: "claude", title: "overview.tab.outbox", active: true, working: true },
-    { mark: "codex", title: "overview.tab.retryTests" },
-    { file: "ARCHITECTURE.md" },
+    { mark: "claude", title: "overview.tab.outbox", active: true, status: "working" },
+    { mark: "codex", title: "overview.tab.retryTests", status: "blocked" },
+    { file: "ARCHITECTURE.md", preview: true },
     { mark: "terminal", name: "cargo watch" },
   ],
   bell: 1,
 
   /** The focused pane (views/pane-head.js) and its terminal: Claude Code's transcript, scrolled to its end, so the
    *  input box sits at the bottom and the earliest lines leave the top. */
-  pane: { mark: "claude", program: "Claude Code", title: "overview.tab.outbox", cwd: "~/code/tidewater", status: "working" },
+  pane: { mark: "claude", program: "Claude Code", title: "overview.tab.outbox", cwd: "~/code/tidewater", branch: "feat/offline-sync", status: "working" },
   transcript: [
     { kind: "tool", name: "Bash", arg: "pnpm --filter web typecheck", out: ["Done, no errors"] },
     { kind: "say", text: "overview.term.earlier" },
