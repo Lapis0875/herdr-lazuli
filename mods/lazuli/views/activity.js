@@ -6,7 +6,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { props, setShared, shared } from "herdr";
+import { props, shared } from "herdr";
 import { NODE } from "../sys/state.js";
 import { activeChild, panelVisible, togglePanelChild } from "../sys/bus.js";
 import * as scan from "../sys/scan.js";
@@ -24,11 +24,6 @@ const ITEMS = Object.freeze([
   { child: "tree", icon: "workflow", key: "⌘4" },
 ]);
 
-// Herdr's tab bar remembers the panel per space among shared("workspace.panels") (H/mods/tabs/main.js syncPanel):
-// lazuli's own panels join the list while this layout shows, so a space keeps its Review or call tree.
-const OWN_PANELS = Object.freeze(["review", "tree"]);
-const PANELS_KEY = "workspace.panels";
-
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 export default class Activity {
@@ -38,17 +33,6 @@ export default class Activity {
 
   init(p, _cx) {
     this.props = props() ?? p ?? {};
-    this.preview = this.props.preview === true;
-    if (this.preview) return;
-    const have = shared(PANELS_KEY);
-    const list = Array.isArray(have) ? have : ["files", "changes"];
-    if (OWN_PANELS.some((x) => !list.includes(x))) setShared(PANELS_KEY, [...new Set([...list, ...OWN_PANELS])]);
-  }
-
-  async close() {
-    if (this.preview) return;
-    const have = shared(PANELS_KEY);
-    if (Array.isArray(have) && have.some((x) => OWN_PANELS.includes(x))) setShared(PANELS_KEY, have.filter((x) => !OWN_PANELS.includes(x)));
   }
 
   /** `{count, tone}` for a tab, or null. */

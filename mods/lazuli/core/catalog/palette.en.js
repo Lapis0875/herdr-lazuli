@@ -37,6 +37,7 @@ export default {
   "palette.cmd.recap": "Recap the agents",
   "palette.cmd.pr": "This branch's PR",
   "palette.cmd.ticket": "This branch's ticket",
+  "palette.cmd.space-mark": "Space: Color and icon",
 
   "palette.herdr.tab-new": "New tab",
   "palette.herdr.tab-rename": "Rename tab",

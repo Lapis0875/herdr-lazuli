@@ -26,6 +26,18 @@ export const KEY = Object.freeze({
   /** The Hermes local sessions the Assistant made (`local-<64 hex>` ids), so only those are listed and restored:
    *  `{v:1, sessions:[{profile, folder, session, at}]}`, newest first, at most 200 (core/assistant-list.js). */
   assistantOwned: "lazuli.assistant.owned",
+  /** Each space's chosen icon: `{[spaceId]: iconName}` (a name from core/space-mark.js SPACE_ICONS); no entry: no
+   *  icon, so the mark shows the name's leading emoji or first letter. */
+  spaceIcons: "lazuli.space.icons",
+  /** The side panel each space last showed: `{[spaceId]: "review"|"files"|"changes"|"tree"|null}`
+   *  (core/panel-memory.js, sys/panel-memory.js). */
+  panels: "lazuli.panels",
+});
+
+/** Herdr's own shared keys that lazuli reads and writes on purpose, so a switch of layout keeps them. */
+export const HERDR_KEY = Object.freeze({
+  /** `{[spaceId]: "ansi1".."ansi6" | "#rrggbb"}`: each space's color, the same map Herdr's sheet-side mod keeps. */
+  spaceColors: "space.colors",
 });
 
 /** Store names that have a rev counter and a snapshot file (`data/lazuli/snap/<name>.json`). */
@@ -43,7 +55,7 @@ export const STORE = Object.freeze({
 export const STORE_NAME = /^[a-z][a-z0-9-]*$/;
 
 /** Layout node ids the commands act on (§3). */
-export const NODE = Object.freeze({ center: "center", view: "view", panel: "panel", panelBody: "panel-body" });
+export const NODE = Object.freeze({ center: "center", work: "work", view: "view", panel: "panel", panelBody: "panel-body" });
 
 /** Children of the `center` stack. */
 export const CENTER = Object.freeze(["home", "work", "inbox", "todo", "routines", "assistant"]);
@@ -85,6 +97,7 @@ export const COMMANDS = Object.freeze({
   recap: OWNER.status,
   pr: OWNER.status,
   ticket: OWNER.status,
+  "space-mark": OWNER.status,
 });
 
 /** Commands that carry an argument after the prefix: `target:<target>` (notification clicks, §7),

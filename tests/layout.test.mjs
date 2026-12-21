@@ -1,6 +1,12 @@
 import {test} from 'node:test'; import assert from 'node:assert/strict'; import {readFile} from 'node:fs/promises';
 import {isAction, parseCommand, normalizeSettings, migratedSettings, CENTER} from '../mods/lazuli/sys/state.js';
+import {NODE} from '../mods/lazuli/sys/state.js';
 const json=async p=>JSON.parse(await readFile(new URL(p,import.meta.url),'utf8'));
+const nodeIndex=layout=>{const ids=new Map(); (function walk(x){if(!x||typeof x!=='object')return; if(Array.isArray(x)){x.forEach(walk);return;} if(x.id)ids.set(x.id,x); for(const v of Object.values(x))walk(v);})(layout); return ids;};
+// A node and every node below it (through `children` only, so block content such as a pane frame is not a node).
+const subtree=n=>[n,...(n.children??[]).flatMap(subtree)];
+// Horizontal padding: a number pads every side; an array is [vertical, horizontal].
+const padX=p=>typeof p==='number'?p:Array.isArray(p)?(p.length>1?p[1]:p[0]):0;
 const viewNames=async()=>{const source=await readFile(new URL('../mods/lazuli/main.js',import.meta.url),'utf8');
  const block=source.match(/export\s+const\s+VIEWS\s*=\s*Object\.freeze\s*\(\s*\{([\s\S]*?)\}\s*\)/); assert.ok(block,'VIEWS registry');
  return new Set([...block[1].matchAll(/(?:^|,)\s*(?:"([^"]+)"|'([^']+)'|([\w-]+))\s*:/gm)].map(m=>m[1]??m[2]??m[3]));};
@@ -38,4 +44,33 @@ test('settings v1 → v2 pins the assistant once',()=>{
  assert.deepEqual(migratedSettings({version:1,pins:['todo','inbox']}),v1); assert.equal(migratedSettings(v1),null); assert.equal(migratedSettings(JSON.parse(JSON.stringify(v1))),null);
  assert.deepEqual(migratedSettings({pins:['inbox']}).pins,['inbox','assistant']); assert.equal(migratedSettings({version:1,pins:['assistant']}),null); assert.equal(migratedSettings({version:1,language:'ko'}),null);
  assert.equal(migratedSettings({version:2,pins:['todo']}),null); for(const x of [null,[],'x',3]) assert.equal(migratedSettings(x),null);
+});
+test('sheet: the top tab row is lazuli\'s own tabs view, inset to the body padding',async()=>{
+ const layout=await json('../layouts/lazuli.json'); const ids=nodeIndex(layout);
+ const body=ids.get('body'), tabs=ids.get('tabs'); assert.ok(body&&tabs);
+ assert.equal(typeof padX(body.padding),'number');
+ assert.deepEqual(tabs.content,{mod:'lazuli',props:{view:'tabs',inset:padX(body.padding)}});
+ const mods=[]; (function walk(x){if(!x||typeof x!=='object')return; if(Array.isArray(x)){x.forEach(walk);return;} if('mod' in x)mods.push(x.mod); for(const v of Object.values(x))walk(v);})(layout);
+ assert.ok(!mods.includes('tabs'),'no shipped tabs mod'); assert.ok(!mods.includes('sheet-tabs'),'no sheet-tabs mod');
+});
+test('sheet: work keeps its corner cut valid (radii, outside, no radius/border/shadow below)',async()=>{
+ const layout=await json('../layouts/lazuli.json'); const ids=nodeIndex(layout); const work=ids.get(NODE.work);
+ assert.equal(NODE.work,'work'); assert.ok(work,'work node');
+ assert.ok(Array.isArray(work.corners?.radii)&&work.corners.radii.length===4,'corners.radii has 4 values');
+ for(const r of work.corners.radii) assert.ok(typeof r==='number'&&r>=0&&r<=13,`radius ${r}`);
+ assert.equal(work.corners.outside,layout.background,'corners.outside is the root background');
+ for(const n of subtree(work)) for(const k of ['radius','border','shadow']) assert.ok(!(k in n),`${n.id} has ${k}`);
+ const tabBlocks=subtree(work).filter(n=>n.content&&'tab' in n.content&&n.content.pane); assert.ok(tabBlocks.length>0,'a tab block with a pane frame');
+ for(const n of tabBlocks){
+  const pane=n.content.pane; assert.ok(!('radius' in pane),`${n.id} pane radius`);
+  assert.equal(pane.border?.width,pane.focus?.width,`${n.id} border.width === focus.width`);
+  assert.ok(typeof pane.veil==='number'&&pane.veil>0&&pane.veil<=1,`${n.id} veil ${pane.veil}`);
+  assert.equal(pane.header?.program_background,true,`${n.id} header.program_background`);
+  assert.equal(pane.lone,true,`${n.id} lone`); assert.equal(pane.focus_lone,false,`${n.id} focus_lone`);
+ }
+ const changes=ids.get('changes'); assert.equal(changes.content.mod,'changes'); assert.equal(changes.content.props?.bare,true);
+});
+test('sheet and space marks: views and the space-mark command',async()=>{
+ const views=await viewNames(); for(const v of ['tabs','space-mark']) assert.ok(views.has(v),`VIEWS has ${v}`);
+ assert.deepEqual(parseCommand('space-mark'),{name:'space-mark',arg:null,owner:'status'}); assert.ok(isAction('lazuli.space-mark'));
 });

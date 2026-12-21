@@ -84,6 +84,7 @@ Commands (`keys.json` section `layout:lazuli`, D2):
 | ⌥⌘R | `lazuli.resume` | status | retry pending restores (§7) |
 | ⌘G, ⌘L | `lazuli.pr`, `lazuli.ticket` | status | `exec("open", [url])` |
 | — | `lazuli.relay:on`, `relay:off`, `relay:status` | status | herdr-relay on, off, read now (§8.1); the status chip's menu and the palette run them |
+| — | `lazuli.space-mark` | status | color and icon picker for the active space, as a dialog (`sys/space-marks.js` `openPicker`; DESIGN F5); the palette runs it |
 
 Shared keys (all under `lazuli.`):
 
@@ -96,6 +97,13 @@ Shared keys (all under `lazuli.`):
 | `seen` | attention already looked at |
 | `pdfd` | `{state:"absent"|"building"|"ready"|"failed", bin, reason}` |
 | `assistant.ui` | `{v:1, folder, selected:{agent, profile, session}|null, collapsed:[profile]}` (§13) |
+| `space.icons` | `{[spaceId]: iconName}`: each space's icon, one of `SPACE_ICONS` (DESIGN F5) |
+| `panels` | `{[spaceId]: "review"|"files"|"changes"|"tree"|null}`: the side panel each space last showed (DESIGN F4) |
+
+One Herdr key is read and written on purpose: `space.colors` (`HERDR_KEY.spaceColors`), `{[spaceId]: "ansi1".."ansi6" |
+"#rrggbb"}`, the map Herdr's `sheet-side` mod keeps, so switching between lazuli and Herdr's `main` layout keeps each
+space's color. lazuli writes only the six tokens and never drops a value it does not know; entries of gone spaces are
+removed once their machine's layout is ready (`core/space-mark.js` `planMarks`).
 
 ## 3. `layouts/lazuli.json`
 
@@ -109,8 +117,8 @@ root
 │   ├─ nav             block weight1 min120   → lazuli {view:"sidebar"}
 │   └─ sidebar-footer  block px69             → lazuli {view:"sidebar", footer:true}   (replaces the shipped footer; keeps its functions)
 └─ main-area  column, resizable false
-    ├─ topbar  row px42
-    │   ├─ tabs  block window_drag → tabs   (shipped)
+    ├─ topbar  row px46
+    │   ├─ tabs  block window_drag → lazuli {view:"tabs", inset:8}   (inset = body padding[1]; DESIGN F1)
     │   └─ bell  block px52 window_drag → lazuli {view:"bell"}
     ├─ body  row, resizable false                       ← owner decision 2026-11-19: rail always visible (DESIGN D3)
     │   ├─ center  stack active "home", padding 8
@@ -120,19 +128,21 @@ root
     │   │   │       └─ home-agent-card  column card
     │   │   │           ├─ home-agent-head  px34 → lazuli {view:"agent-head", place:"home"}
     │   │   │           └─ home-agent-term  → {agent:"focused"}
-    │   │   ├─ work  row gap8
+    │   │   ├─ work  row = the sheet: bg background, corners {radii:[10,10,10,10], outside:"canvas"},
+    │   │   │   divider {1,"border"}; no radius, border or shadow on it or below it (DESIGN F2)
     │   │   │   ├─ view  stack active "main"
-    │   │   │   │   ├─ main   → {tab:"active", pane:{gap:8, radius:10, background:"background", lone:true,
-    │   │   │   │   │            border:{1,"border"}, focus:{1,"accent"},
-    │   │   │   │   │            header:{content: lazuli {view:"pane-head"}, height:30, position:"top", reveal:"always"}}}
-    │   │   │   │   └─ agent  column card
+    │   │   │   │   ├─ main   bg border → {tab:"active", pane:{gap:1, background:"background", lone:true,
+    │   │   │   │   │            border:{1,"background"}, focus:{1,"accent"}, focus_lone:false, veil:0.15,
+    │   │   │   │   │            header:{content: lazuli {view:"pane-head"}, program_background:true, height:32,
+    │   │   │   │   │                    position:"top", reveal:"always"}}}
+    │   │   │   │   └─ agent  column
     │   │   │   │       ├─ agent-head  px34 → lazuli {view:"agent-head", place:"work"}
     │   │   │   │       └─ agent-term  → {agent:"focused"}
-    │   │   │   └─ panel  row hidden px420 min280 max900 card
+    │   │   │   └─ panel  row hidden px420 min280 max900 padding [1,0]
     │   │   │       └─ panel-body  stack active "files"          ← default right panel (D3)
     │   │   │           ├─ review   → lazuli {view:"review"}
     │   │   │           ├─ files    → lazuli {view:"files"}
-    │   │   │           ├─ changes  → changes   (shipped)
+    │   │   │           ├─ changes  → changes {bare:true}   (shipped)
     │   │   │           └─ tree     → lazuli {view:"tree"}
     │   │   ├─ inbox     block card → lazuli {view:"inbox"}
     │   │   ├─ todo      block card → lazuli {view:"todo"}
@@ -150,7 +160,9 @@ root
 - "card" means `radius:10`, `border:{width:1,color:"border"}`, `background:"background"`, `shadow:"sm"`.
 - Ids, sizes and nesting come from `layouts/lstack-herdr.json` minus the A2 blocks (`show`, `runbook-panel`, `runbook`, `meetings`, `monitor`, `mail`).
 - The pane header copy gets `props().pane` and `props().terminal` (`H/AGENTS.md` Pane frames). For a mod pane it shows the file's name from the registry.
-- Decision: `brand` becomes a lazuli view (logo, C2); `tabs`, `changes` and the footer stay Herdr's shipped mods.
+- Decision: `brand` becomes a lazuli view (logo, C2); `changes` and the footer stay Herdr's shipped mods. The tab row was
+  Herdr's shipped `tabs` mod until DESIGN F1 (2026-12-04) made it lazuli's `tabs` view; the `+` button still opens
+  Herdr's shipped `new-menu`.
 
 ## 4. Data layer
 
@@ -478,10 +490,12 @@ decided on a fresh read and confirmed by reading again:
 | other pure logic | `todo-doc.test.mjs`, `queue-doc.test.mjs`, `spend.test.mjs`, `agent-cmd.test.mjs`, `resume-tools.test.mjs`, `md-tree.test.mjs`, `lru.test.mjs`, `proto.test.mjs` | upstream to-do and queue cases; Claude duplicate usage lines counted once; unknown model unpriced; argv per tool; a partial JSON line held until complete; oversized line refused |
 | structure | `purity.test.mjs`, `layout.test.mjs`, `theme.test.mjs`, `relay-profile.test.mjs`, `static-server.test.mjs` | forbidden imports in `core/`; unique layout ids; every `view` exists in `VIEWS`; every `keys.json` action is in the bus table; `panel-body.active === "files"`; the Assistant's center child, columns, views and ⌥⌘4; the settings 1→2 pins migration; contrast ≥ 4.5 for each text/background token pair; 16 ANSI colors; profile scripts exist; `..` and a wrong `Host` are refused |
 | Assistant (§13) | `acp-wire.test.mjs`, `assistant-agents.test.mjs`, `assistant-chat.test.mjs`, `assistant-list.test.mjs`, `assistant-sessions-sql.test.mjs`, `assistant-owned-sessions.test.mjs`, `acp-bridge.test.mjs`, `fake-acp-agent.test.mjs` | the chat reducer's eleven rules with deadlines at 59,999/60,000/60,001 ms, approval buttons by option id, a reply-less turn failing with its agent error or no-reply, and a running turn applied again after a load showing once; cwd equality, firmlink short forms, hidden profiles, `default` first, Nod last, UI state of another folder reset; argv always with `-p`; discovery reuse by profile, folder, Herdr and agent argv; the tracker's turns and loads; stderr lines redacted and Hermes's error lines read as agent errors; the bridge's auth, file modes, token kept out of the log, loopback, hello, replay and `gap`, a stream that starts over with `turns`, `agent-error` records, `replaced`, ping, idle exit and none with a prompt or approval open, Herdr gone within 5 s (12 s with a running prompt), SIGHUP, agent crash, a 5 MiB burst in order, a 16 MiB line dropped; the session query on a WAL database built from Hermes's schema and a missing column read as `schema`; Hermes local sessions: only the owned ones read by id (legacy and gateway schemas, outside the 1,000-row limit, archived ones flagged), other folders', profiles' and editors' local chats hidden, an owned chat selected and loaded with its usage after a reload; with `start` then `open` and the inventory held back, a reload during the chat's first turn keeps it selected and loads it with its transcript and cost without a select call, a newer selection wins, and one Hermes has no session for, archived, moved or owned elsewhere is not kept; with a fake gateway that loses a running prompt's answer to a load (la-c13), a reload mid-turn sends no load until the answer, streams the turn once, then loads once (one transcript, idle, cost), a select or Stop without the answer keeps the turn running, identical repeated turns stay two, and an ACP chat still loads mid-turn; every fake-agent row against the recorded Hermes shapes |
+| sheet and space marks (DESIGN F) | `ink.test.mjs`, `tab-label.test.mjs`, `space-mark.test.mjs`, `panel-memory.test.mjs`, `layout.test.mjs` | ink on black, white and the theme backgrounds with AA-contrast secondary text; tab labels from live agent titles, never a terminal address, program name or path; least-used color order and the home space skipped; icon > emoji > letter with keycaps, flags, ZWJ and skin tones; palette hits moved by UTF-16 length past a dropped emoji; cleanup only on ready machines, unknown values kept, idempotent and non-mutating; panel restore, a kept child missing from the layout, the 1,000 ms pending window, an explicit open across a switch winning over the restore (also with a late space update), gone spaces pruned; the corner-cut rules (no radius, border or shadow under `work`; `outside` = root background), `inset` = body padding, `changes` bare, no shipped `tabs` mod |
 
 **Live window** (`docs/TESTING.md`, owner: testcode-writer):
-1. Start a second Herdr with a scratch home: `HERDR_APP_HOME=/tmp/lazuli-home`, with `mods/lazuli`, the layout, themes and keys copied in. [INFERENCE] a second instance per home works; S6 confirms it.
-2. `herdr-app check /tmp/lazuli-home/mods/lazuli` must pass.
+1. Use the owner's running Herdr window with lazuli installed in the live app home; never a second window or a scratch
+   `HERDR_APP_HOME`, since instances share herdr-core's document (`docs/TESTING.md` line 3).
+2. `herdr-app check ~/.config/herdr-app/mods/lazuli` must pass.
 3. Drive scenarios with `herdr-app do lazuli.<command>` and `lazuli.key:<keystroke>`; read `herdr-app status`; save evidence with `herdr-app shot <file>.png`.
 4. Relay: load the profile with the `ProfileSet.load` snippet of `RELAY PROFILES.md` §9, then check that the base screens render on a device.
 

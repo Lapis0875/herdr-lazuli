@@ -15,6 +15,7 @@
 //   {kind: "show", child}                 a center view
 //   {kind: "peek", terminal}              Herdr's peek over the tab
 //   {kind: "unpin-app", app}              takes a pinned app out of the sidebar
+//   {kind: "space-mark", space}           the color and icon picker for that space, at the pointer
 
 import { agents, closeOverlay, exec, hc, notify, openOverlay, run, setShared, settings, shared, terminals, window as appWindow } from "herdr";
 import { MOD } from "../../sys/state.js";
@@ -22,6 +23,7 @@ import { layoutNode, showCenter } from "../../sys/bus.js";
 import * as store from "../../sys/store.js";
 import * as fleet from "../../sys/fleet.js";
 import * as queue from "../../sys/queue.js";
+import { openPicker } from "../../sys/space-marks.js";
 import { LABEL, decodeRecord } from "../../core/resume-tools.js";
 import { forkArgv } from "../../core/agent-cmd.js";
 import { t } from "../../core/i18n.js";
@@ -309,6 +311,9 @@ export async function perform(action) {
       return;
     case "peek":
       if (str(action.terminal)) run("terminal.peek", { terminal: action.terminal });
+      return;
+    case "space-mark":
+      if (str(action.space)) openPicker(action.space);
       return;
     case "unpin-app":
       if (str(action.app)) await store.updateSettings((s) => ({ ...s, pins: s.pins.filter((p) => p !== action.app) }));

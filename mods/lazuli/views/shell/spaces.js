@@ -1,14 +1,16 @@
 // The sidebar's space tree (mockup A, left column): machines ("이 Mac" first, then each remote machine), their spaces
-// (folding chevron, name, branch; a worktree nested under its checkout's space), each space's tabs with their state
-// dot, program or file mark and what stands out (응답 필요, how long it has worked, 저장 안 됨, the PR), the agents of
-// a tab that runs several, and the sub-agents an agent started. Spaces reorder by drag within their machine, rename
-// on double click, and open their menu on right click; tabs and agents open theirs.
+// (folding chevron, mark, name, branch; a worktree nested under its checkout's space, its mark indented; the mark is
+// sys/space-marks.js markOf, drawn by ui/space-mark.js), each space's tabs with their state dot, program or file mark
+// and what stands out (응답 필요, how long it has worked, 저장 안 됨, the PR), the agents of a tab that runs several,
+// and the sub-agents an agent started. Spaces reorder by drag within their machine, rename on double click, and open
+// their menu on right click; tabs and agents open theirs.
 // Reference: lstack-herdr-cockpit's `sidebar.js` (removed; git history ee5201a) spaceRows/termRows/subRows.
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, exec, machines, panes, run, setShared, shared, spaces, terminals } from "herdr";
 import { MOD, NODE } from "../../sys/state.js";
+import { markOf } from "../../sys/space-marks.js";
 import { activeChild, showCenter } from "../../sys/bus.js";
 import * as fleet from "../../sys/fleet.js";
 import { registry, isDirty } from "../../sys/filetabs.js";
@@ -17,6 +19,7 @@ import { Icon, ProgramIcon, Row, StatusDot, Text, withTooltip } from "../../ui/k
 import { openMenu } from "./actions.js";
 import { agentItems, spaceItems, tabItems } from "./menus.js";
 import { agentName, dur, plainTabName } from "./format.js";
+import { SpaceMark } from "../../ui/space-mark.js";
 
 const FOLD_KEY = "lazuli.sidebar.folded";
 const SUBS_SHOWN = 4;
@@ -161,7 +164,8 @@ export class SpaceTree {
     const d = this.drag;
     const over = d && d.over === s.id && d.from !== s.id;
     const lifted = d && d.from === s.id && d.over !== s.id;
-    const branch = s.branch && s.branch !== s.name ? s.branch : "";
+    const mark = markOf(s);
+    const branch = s.branch && s.branch !== s.name && s.branch !== mark.label ? s.branch : "";
     const fold = () => {
       const next = new Set(folded);
       if (isFolded) next.delete(s.id);
@@ -215,8 +219,8 @@ export class SpaceTree {
           if (!preview) openMenu(spaceItems(s, repo ? (repo.linked ? "linked" : "main") : null, place), { width: 240 });
         })
         .child(mini(k, `space-fold-${s.id}`, isFolded ? "chevron-right" : "chevron-down", isFolded ? t("shell.sidebar.unfoldSpace") : t("shell.sidebar.foldSpace"), () => !this.preview && fold()))
-        .when(tree, (e) => e.child(Icon("git-branch", { size: 12, color: k.text.tertiary })))
-        .child(div().flex_none().max_w(150).truncate().font_weight(k.weight.medium).child(s.name))
+        .child(SpaceMark(mark, { size: tree ? 16 : 18 }))
+        .child(div().flex_none().max_w(150).truncate().font_weight(k.weight.medium).child(mark.label))
         .child(div().flex_1().min_w(0).truncate().font_family(k.fonts.mono).text_size(k.fontSize.xs).text_color(k.text.tertiary).child(branch))
         .when(isFolded && STATES.has(s.status) && s.status !== "idle", (e) => e.child(StatusDot(s.status, { label: t(`shell.agent.status.${s.status}`) }))),
       t("shell.sidebar.spaceHint"),

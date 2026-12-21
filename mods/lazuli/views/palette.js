@@ -1,6 +1,7 @@
 // The palette (⇧⌘P, ARCHITECTURE §2, §4.4): a dialog over the window that searches sys/search.js (lazuli's and
 // Herdr's commands with their keys, layouts, the language, spaces, tabs, agents, PRs, to-dos, routines and past
-// sessions) plus lazuli's settings, and runs the picked result's action descriptor. With no text it lists the sources
+// sessions) plus lazuli's settings, and runs the picked result's action descriptor. A space's row leads with its mark
+// (the entry's `space` id, sys/space-marks.js markOf), every other row with its icon. With no text it lists the sources
 // by group; typed text ranks them, matched letters in the accent color. ↑/↓ (⌃P/⌃N), ⇞/⇟ move; Enter runs; ⌘Enter
 // runs the alternate action (a past session forks instead of resuming); Esc closes. ⇧⌘P again closes it too.
 
@@ -8,9 +9,12 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState, ScrollHandle } from "gpui-base";
 import { closeOverlay, props } from "herdr";
 import * as search from "../sys/search.js";
+import { markOf } from "../sys/space-marks.js";
+import { labelPositions } from "../core/space-mark.js";
 import { t } from "../core/i18n.js";
 import { tokens } from "../ui/tokens.js";
 import { ViewRoot, Text, Icon, Kbd, StatusDot, TextInput, trackFocus, Empty, Spacer } from "../ui/kit.js";
+import { SpaceMark } from "../ui/space-mark.js";
 import { openSettings, paletteClosed, paletteOpened } from "./shell/actions.js";
 import { chord } from "./shell/format.js";
 
@@ -197,9 +201,20 @@ export default class Palette {
       .children(parts.map((part) => div().flex_none().whitespace_nowrap().text_color(part.hit ? k.accent : k.text.primary).when(part.hit, (x) => x.font_weight(k.weight.semibold)).child(part.text)));
   }
 
+  /** A space's mark and the row as it shows beside it: without the name's leading emoji when that emoji is the mark's
+   *  glyph (DESIGN F5), the matched letters (UTF-16 positions) moved onto it; null for every other row. */
+  spaceRow(e) {
+    if (typeof e.space !== "string" || !e.space) return null;
+    const mark = markOf({ id: e.space, name: e.title });
+    const title = String(e.title ?? "");
+    if (mark.label === title || !title.endsWith(mark.label)) return { mark, shown: e };
+    return { mark, shown: { ...e, title: mark.label, positions: labelPositions(title, mark.label, e.positions) } };
+  }
+
   row(k, e, i, searching) {
     const on = i === this.at;
     const keys = e.keys ? chord(e.keys) : "";
+    const space = this.spaceRow(e);
     return h_flex()
       .id(`pal-${i}`)
       .flex_none()
@@ -219,9 +234,9 @@ export default class Palette {
         this.at = i;
         this.pick(false, cx);
       })
-      .child(Icon(iconOf(e.icon), { size: 14, color: on ? k.accent : k.text.secondary }))
+      .child(space ? SpaceMark(space.mark, { size: 16 }) : Icon(iconOf(e.icon), { size: 14, color: on ? k.accent : k.text.secondary }))
       .when(Boolean(e.status), (x) => x.child(StatusDot(e.status === "blocked" ? "blocked" : e.status, { size: 6 })))
-      .child(this.title(k, e, on))
+      .child(this.title(k, space ? space.shown : e, on))
       .when(Boolean(e.hint), (x) => x.child(div().flex_1().min_w(0).truncate().text_size(k.fontSize.sm).text_color(k.text.tertiary).child(e.hint)))
       .when(!e.hint, (x) => x.child(Spacer()))
       .when(searching, (x) => x.child(Text(t(`palette.group.${e.group}`), { size: "xs", tone: "tertiary", nowrap: true })))

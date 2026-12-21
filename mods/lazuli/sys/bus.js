@@ -8,6 +8,8 @@
 
 import { run, layout, focused, shared } from "herdr";
 import { KEY, NODE, CENTER, PANELS, OWNER, parseCommand } from "./state.js";
+// A cycle (panel-memory.js imports this module): both only call each other's functions at run time.
+import { intend } from "./panel-memory.js";
 
 const log = (msg) => console.log(`[lazuli/bus] ${msg}`);
 const errText = (e) => e?.message ?? String(e);
@@ -73,18 +75,23 @@ export function hideInCenter(id) {
   return true;
 }
 
-/** The side panel shown or hidden (⌥⌘B, `layout.toggle`). Showing it shows the work view. */
+/** The side panel shown or hidden (⌥⌘B, `layout.toggle`). Showing it shows the work view, and tells the panel memory
+ *  (sys/panel-memory.js intend, DESIGN F4) so a space switch in the same moment does not close it again. */
 export function togglePanel() {
   if (panelVisible()) {
     hideInCenter(NODE.panel);
     return;
   }
+  intend(activeChild(NODE.panelBody));
   if (layoutNode(NODE.panel)?.hidden) run("layout.toggle", { id: NODE.panel });
   showWork();
 }
 
-/** The side panel on that child (`review`, `files`, `changes`, `tree`), and the work view. */
+/** The side panel on that child (`review`, `files`, `changes`, `tree`), and the work view. Tells the panel memory first
+ *  (sys/panel-memory.js intend, DESIGN F4), so a space switch in the same moment (an agent's call tree opened on
+ *  another space, sys/scan.js) keeps this child instead of restoring that space's saved panel. */
 export function openPanel(child) {
+  intend(child);
   run("layout.select", { stack: NODE.panelBody, child });
   run("layout.show", { id: NODE.panel });
   showWork();
@@ -119,7 +126,8 @@ export function keyEvent(keystroke) {
 
 // Handlers that later slices register: palette, quickopen, queue, recap, resume, pr, ticket,
 // next-waiting, next:blocked, next:done, target (targets the built-in route leaves), relay
-// (`relay:on|off|status`, views/shell/services.js → sys/relay.js command; the status copy only).
+// (`relay:on|off|status`, views/shell/services.js → sys/relay.js command; the status copy only), space-mark
+// (views/shell/services.js → sys/space-marks.js openPicker on the active space; the status copy only).
 
 /** Registered handlers by command name (prefixed commands without their colon: `target`). */
 export const handlers = Object.create(null);

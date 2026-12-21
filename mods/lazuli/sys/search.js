@@ -194,7 +194,7 @@ function languageEntries() {
 function placeEntries() {
   const out = [];
   for (const s of spaces() ?? []) {
-    out.push({ id: `space:${s.id}`, kind: "place", group: "places", icon: "folder", title: s.name, hint: s.branch ?? "", status: s.status, words: `space ${s.branch ?? ""}`, action: { kind: "place", run: "space.select", args: { id: s.id }, then: [SHOW_WORK] } });
+    out.push({ id: `space:${s.id}`, kind: "place", group: "places", icon: "folder", title: s.name, hint: s.branch ?? "", status: s.status, space: s.id, words: `space ${s.branch ?? ""}`, action: { kind: "place", run: "space.select", args: { id: s.id }, then: [SHOW_WORK] } });
     // Every tab is found by its name; a lone tab named as its space would only repeat the space's own entry.
     const tabs = s.tabs ?? [];
     for (const tab of tabs) {

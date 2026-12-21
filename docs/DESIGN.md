@@ -8,7 +8,7 @@ Herdr app layout that has no cockpit dependency. Section IDs (A1, B4, …) are s
 
 ## Platform facts the design relies on
 
-Herdr app 0.1.16, macOS arm64. `H` = `~/.config/herdr-app`.
+Herdr app 0.1.20 (0.1.16 until section F), macOS arm64. `H` = `~/.config/herdr-app`.
 
 | Fact | Evidence |
 |---|---|
@@ -244,8 +244,8 @@ tree), bottom status bar, floating queue. The right panel's default tab is Files
 - The activity rail sits at the right edge of the main area, outside the panel, and is visible on every center view.
   Clicking an icon from Home, Inbox, To-do, Routines or Assistant switches the center to the work view and opens that
   panel tab.
-- The top tab strip is Herdr's shipped `tabs` mod. The file-tab markers `●` (unsaved) and `◦` (preview) are plain text in
-  the tab name.
+- The top tab strip is lazuli's own `tabs` view (F1), not a shipped Herdr mod. File tabs keep the `●` (unsaved) and `◦`
+  (preview) markers in their Herdr tab name; the strip draws them as marks instead of text.
 - The status bar ends with the herdr-caffeinate chip while that mod is installed in the app home (its own repository;
   herdr-caffeinate plan D6, D11 and its contract C9, owner-approved 2026-11-20). lazuli imports nothing from it. On
   every services start (Herdr start, a switch back to lazuli, a reload) it checks `mods/herdr-caffeinate/mod.json`;
@@ -363,6 +363,60 @@ Assistant data.
 **E13. Testing.** A setting the README leaves out, `assistant.debugAgent` (an argv), replaces the Hermes command with a
 fake ACP agent, so only the scenarios that need real answers run Hermes; those cost tokens and run only with the
 owner's approval.
+
+## F. Sheet frame and space marks
+
+Owner request, 2026-12-04: bring Herdr 0.1.19's new tab layout into lazuli, and let every space carry a color and an
+icon instead of its name alone. Reference: Herdr's `main` layout and its `sheet-tabs`, `sheet-pane` and `sheet-side`
+mods (0.1.20, Apache-2.0); `H/update-notes-cache.md` 0.1.19.
+
+**F1. Tab row.** lazuli draws its own tab row (`views/tabs.js`, props `{view: "tabs", inset}`), ported from
+`sheet-tabs`. Embedding `sheet-tabs` was rejected: it resizes the sidebar and toggles a `sheet-left-margin` node on every
+render, closes the panel with `layout.hide` (which moves lazuli's center stack), keeps panel memory per layout in its own
+localStorage, opens Herdr's `menu` for tabs, writes English text only, and is replaced whenever Herdr updates. The row has
+no Files/Changes buttons (the activity rail and ⌘2/⌘3 do that; owner decision 2026-12-04) and no window buttons.
+
+**F2. Sheet.** The `work` row is the sheet: `background: "background"`, `corners {radii: [10, 10, 10, 10], outside:
+"canvas"}` and a 1 px `border` divider before the panel. Herdr turns the corner cut off silently when the node or a
+descendant has a radius, a visible border or a shadow, so `agent` and `panel` lose their card keys and `changes` is
+embedded `bare`. Panes follow Herdr's `main` frame: gap 1, borders in the background color, an accent focus ring that a
+lone pane does not get, a 0.15 veil on panes without focus, and a 32 px header with `program_background: true`. The top
+bar is 46 px, level with the brand row.
+
+**F3. Joined tab.** While the center shows the work view, the active tab is one surface with the sheet: two concave feet
+join it, and when the selected tab's zoomed pane, or its only pane, runs a program that paints a solid background
+(`program_background`), the tab, the pane header and the terminal take that color with black or white ink, whichever
+reads better (`core/ink.js`). On Home, Inbox, To-do, Routines and Assistant no tab is joined; clicking a tab selects it
+and shows the work view, leaving the single-agent view for the tab view when that tab has no agent.
+
+**F4. Panel per space.** The side panel each space last showed is restored on a space switch (`lazuli.panels`,
+`core/panel-memory.js` ported from `sheet-tabs`, `sys/panel-memory.js`). Restoring or closing it never moves the
+center stack. An explicit open in the same moment as the switch wins over the restore (a call-tree toast opening the
+tree on another space's agent). Entries of gone spaces are dropped with F5's machine rule. The activity rail no longer
+writes Herdr's `workspace.panels`, and lazuli removes the entries earlier versions left there (Review, the call tree),
+keeping Files and Changes, so Herdr's own layout never restores a panel it does not have.
+
+**F5. Space marks.** Every space shows a mark: a rounded tile in the space's color carrying, in this order, the icon
+chosen for it, the emoji its name starts with, or its first letter.
+- Color: Herdr's own `shared("space.colors")` (`{[spaceId]: "ansi1".."ansi6" | "#rrggbb"}`), so switching between
+  lazuli and Herdr's layout keeps every space's color. A new space gets the least used of the six colors, in Herdr's
+  order; the home space (`~`) gets none. Tiles fill with Herdr's strong color per hue, the same in light and dark, with
+  white ink (custom hex colors get near-black ink when light). lazuli writes only the six tokens and leaves other values
+  as they are.
+- Icon: `shared("lazuli.space.icons")` (`{[spaceId]: iconName}`), one of 36 Lucide icons (`SPACE_ICONS`); none by
+  default.
+- Entries of a space that is gone are removed only once its machine's layout has loaded, so a machine that is away keeps
+  its spaces' marks.
+- Picker: "Color and icon…" in a space's menu (at the pointer) or the palette command `lazuli.space-mark` (a dialog for
+  the active space). Six swatches, a 6×6 icon grid and "No icon"; a choice applies at once and the picker stays open.
+  Arrows move, Tab switches between colors and icons, Enter or Space picks, Esc closes.
+- The mark shows in the sidebar's space tree, the folded rail, the palette's space rows and the picker. The status bar,
+  the bell, Recap and Home still name spaces in text.
+
+**F6. Verification.** Unit tests pin the pure parts (`tests/ink`, `tab-label`, `space-mark`, `panel-memory`) and the
+layout rules the corner cut needs (`tests/layout.test.mjs`). The corner cut, the program-colored ink and the veil show
+only in a live window: the owner approved installing into the live app home after the automated checks, with the old
+install backed up (2026-12-04; docs/TESTING.md, section R).
 
 ## Open items
 

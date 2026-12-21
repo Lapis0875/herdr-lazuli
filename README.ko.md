@@ -10,9 +10,10 @@ Markdown·HTML·PDF·그림을 미리 보는 파일 탭, 그리고 내가 고른
 
 ![lazuli](docs/mockups/overview/shots/overview-ko-dark.png)
 
-*Lapis 다크 테마로 그린 레이아웃 목업: 스페이스·탭·에이전트가 있는 사이드바, 탭과 벨, 에이전트 패널이 열린 작업 화면,
-종류 아이콘이 붙은 Files 오른쪽 패널, 액티비티 레일, 상태 표시줄. 내용은 지어낸 것이고, 모드의 문구와 아이콘 규칙으로
-`docs/mockups/overview/build.py`가 그립니다. 레이아웃 선택기의 미리보기는 `layouts/lazuli.svg`입니다.*
+*Lapis 다크 테마로 그린 레이아웃 목업: 스페이스(색상·아이콘 마크)·탭·에이전트가 있는 사이드바, 활성 탭이 시트에 붙은 탭
+줄과 벨, 헤더(프로그램, `~/폴더 · 브랜치`) 아래 에이전트 패널과 종류 아이콘이 붙은 Files 패널을 담은 시트, 액티비티 레일,
+상태 표시줄. 내용은 지어낸 것이고, 모드의 문구와 아이콘 규칙으로 `docs/mockups/overview/build.py`가 그립니다. 레이아웃
+선택기의 미리보기는 `layouts/lazuli.svg`입니다.*
 
 lazuli는 [cockpit](https://github.com/quaresc/cockpit)에서 생성한 포크였던 `lstack-herdr`를 대신합니다. 그 레이아웃이
 하던 일은 그대로 하되 cockpit에 기대지 않습니다. cockpit의 Runbook, Documents, Meetings, Monitor, Mail은 들어 있지
@@ -55,10 +56,10 @@ lazuli는 [cockpit](https://github.com/quaresc/cockpit)에서 생성한 포크�
   그 터미널이 연 `hc` 자식 터미널이 붙습니다. 행을 열면 작업, 공유 컨텍스트, 결과가 나오고, "기록 열기"로 하위 에이전트의
   대화 기록을 읽기 전용으로 따라갑니다. 실행 보기는 한 번의 실행을 카드로 보여 주고, 따로 창을 띄워 볼 수도 있습니다.
 
-**파일 탭.** 파일은 가운데의 Herdr 탭으로 열립니다. 한 번 누르면 스페이스마다 하나뿐인 미리보기 탭(이름이 `◦`로
-시작)으로 열리고, 다음 파일도 그 탭을 다시 씁니다. 두 번 누르거나 처음 수정하면 탭이 고정됩니다. 이미 열린 파일은 그
-탭으로 포커스가 옮겨 갑니다. 저장하지 않은 수정이 있으면 이름 앞에 `●`가 붙습니다. ⌘⇧V로 모드를 바꾸고, ⌘⇧O로 퍼지 검색해
-파일을 엽니다.
+**파일 탭.** 파일은 가운데의 Herdr 탭으로 열립니다. 한 번 누르면 스페이스마다 하나뿐인 미리보기 탭(탭 줄에서는 눈 모양,
+Herdr 탭 이름은 `◦`로 시작)으로 열리고, 다음 파일도 그 탭을 다시 씁니다. 두 번 누르거나 처음 수정하면 탭이 고정됩니다.
+이미 열린 파일은 그 탭으로 포커스가 옮겨 갑니다. 저장하지 않은 수정이 있으면 탭 줄에는 고리가, 다른 곳에는 이름 앞에
+`●`가 붙습니다. ⌘⇧V로 모드를 바꾸고, ⌘⇧O로 퍼지 검색해 파일을 엽니다.
 
 | 파일 | 처음 모드 | 모드 |
 |---|---|---|
@@ -83,6 +84,13 @@ lazuli는 [cockpit](https://github.com/quaresc/cockpit)에서 생성한 포크�
 
 **창 전체**
 
+- **탭 줄과 시트.** 작업 화면은 모서리가 둥근 한 장의 시트이고, 활성 탭은 그 시트와 이어져 있습니다. 배경을 직접 칠하는
+  전체 화면 프로그램(btop, Vim)을 띄우면 탭, 창 머리, 시트가 같은 색이 되고, 머리 글자는 검정이나 흰색으로 바뀝니다. 창
+  머리에는 프로그램, 이어서 폴더와 브랜치가 나옵니다. 탭은 끌어서 순서를 바꾸고, 두 번 눌러 이름을 바꾸고, 휠로 하나씩
+  넘깁니다. 스페이스마다 마지막에 열어 둔 사이드 패널이 다시 열립니다.
+- **스페이스 색상과 아이콘.** 스페이스마다 그 색의 타일이 붙고, 타일에는 고른 아이콘, 없으면 이름 앞의 이모지, 그것도
+  없으면 첫 글자가 들어갑니다. 스페이스 우클릭 › "색상과 아이콘…" 또는 팔레트 명령 "스페이스: 색상과 아이콘"에서 여섯
+  가지 색과 아이콘 36개 중에 고릅니다. 색은 Herdr 자체의 것을 쓰므로 Herdr 기본 레이아웃에서도 같은 색이 보입니다.
 - **세션 복원.** Herdr가 터미널에 새 셸을 줄 때(재부팅, 로그아웃, 크래시) 그 터미널에서 돌던 Claude Code, Codex, OMP
   세션을 되살립니다. lazuli가 처음 실행할 때의 플래그 그대로 도구의 재개 명령을 입력합니다. 복원이 대기 중이거나 실패한
   터미널은 Home에 나오고, ⌥⌘R로 다시 시도합니다.
@@ -106,7 +114,7 @@ lazuli는 [cockpit](https://github.com/quaresc/cockpit)에서 생성한 포크�
 | | |
 |---|---|
 | macOS | macOS 27, Apple 실리콘에서 만들고 써 왔습니다 |
-| [Herdr 앱](https://herdr.dev) | 0.1.16과 함께 들어 있는 `tabs`, `changes` 모드. 설치 단계에서는 `PATH`에 `herdr-app`이 있어야 합니다 |
+| [Herdr 앱](https://herdr.dev) | 0.1.19 이상(0.1.20으로 만들었습니다. 시트 모서리 자르기, 프로그램 색을 따르는 창 머리, 테두리 없는 Changes 패널이 이 버전부터 됩니다)과 함께 들어 있는 `changes`, `new-menu` 모드. 설치 단계에서는 `PATH`에 `herdr-app`이 있어야 합니다 |
 | [Node.js](https://nodejs.org) | `PATH`의 `node`, 22 이상(HTML 뷰어가 Node 내장 WebSocket을 씁니다). 26.13으로 만들었습니다 |
 | [GitHub CLI](https://cli.github.com) | `gh auth login`으로 로그인한 `gh`: Inbox, 풀 리퀘스트, CI, Review의 PR 범위 |
 | 에이전트 CLI | AI 기능(요약, 워크스루, AI 계획, 에이전트 루틴)용. 기본은 [OMP](https://omp.sh)(`omp`)이고, 설정에서 Claude Code(`claude`)나 Codex(`codex`)로 바꿀 수 있습니다 |
@@ -415,8 +423,9 @@ Review의 `gh`, 세션 찾기)이 그 머신에서 실행됩니다.
   `pdfd-<home>.json`(Herdr 앱 홈마다 하나), `chrome.json`(둘 다 0600), `broker.lock`, `chrome-profile/`, `chrome.log`, `broker.log`,
   `assistant/<home8>/<profile>.json`과 `<profile>.log`(비서 브리지: 폴더 0700, 파일 0600, 로그는 5 MiB에서 교체).
 - `~/.herdr/worktrees/<repo>/auto/<slug>-<id>`: 루틴의 worktree. 실행이 아무것도 남기지 않았으면 실행 뒤에 지웁니다.
-- Herdr 공유 상태(`shared.json`): `lazuli.*` 키. 열린 파일 탭 목록과 비서에서 고른 대화·접은 묶음(`lazuli.assistant.ui`)도
-  여기 있습니다.
+- Herdr 공유 상태(`shared.json`): `lazuli.*` 키. 열린 파일 탭 목록, 비서에서 고른 대화·접은 묶음(`lazuli.assistant.ui`),
+  스페이스별 아이콘(`lazuli.space.icons`)과 사이드 패널(`lazuli.panels`)이 여기 있습니다. 스페이스 색은 Herdr 자체 키인
+  `space.colors`에 쓰며, Herdr 기본 레이아웃과 일부러 함께 씁니다.
 - 터미널 라벨: `lazuli.resume`(복원할 내용), `lazuli.run`, `lazuli.sidecar`, `lazuli.view`, `lazuli.assistant`(브리지의
   프로필).
 - 내가 저장하고, 만들고, 이름을 바꾸고, 지운 것. `/usr/bin/trash`가 있으면 삭제한 것은 휴지통으로 갑니다.
@@ -484,12 +493,9 @@ macOS와 Tailscale만 지원하며, [Deno](https://deno.com) 2.9 이상이 필�
 
 ## 한계
 
-- **macOS 전용.** PDF 렌더러는 PDFKit이고, 알림·그림 크기·시스템 언어도 macOS 프로그램을 씁니다. Herdr 0.1.16에서
-  만들었고 다른 버전은 테스트하지 않았습니다.
+- **macOS 전용.** PDF 렌더러는 PDFKit이고, 알림·그림 크기·시스템 언어도 macOS 프로그램을 씁니다. Herdr 0.1.20에서
+  만들었습니다. 0.1.19보다 앞선 버전은 이 레이아웃을 그리지 못하고, 다른 버전은 테스트하지 않았습니다.
 - **Herdr 앱 홈마다 한 벌**, `mods/lazuli`에만 둘 수 있습니다. 스크립트 경로와 명령이 이 이름을 씁니다.
-- **작업 화면이 에이전트 하나를 크게 보일 때(⌥⌘A)의 탭.** Herdr가 그 에이전트의 창에 포커스를 붙잡아 두어, Herdr 탭
-  줄에서 에이전트가 없는 탭을 고르면 그 에이전트의 탭으로 되돌아갑니다. 사이드바는 먼저 작업 화면을 탭 보기로 돌리므로
-  그런 탭은 사이드바에서 고르거나, 탭 줄을 쓰기 전에 ⌥⌘A를 누릅니다.
 - **GitHub만.** Inbox, 풀 리퀘스트, CI는 `gh`에서 옵니다. Linear나 Jira 인박스는 없습니다. ⌘L은 PR 본문이나 브랜치
   이름에서만 티켓을 찾습니다.
 - **루틴은 Herdr가 켜져 있을 때만 돕니다.** 다시 시작했을 때 놓친 실행이 있으면, 마지막으로 놓친 시각이 `catch-up`

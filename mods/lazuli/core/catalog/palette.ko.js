@@ -37,6 +37,7 @@ export default {
   "palette.cmd.recap": "에이전트 요약",
   "palette.cmd.pr": "이 브랜치의 PR",
   "palette.cmd.ticket": "이 브랜치의 티켓",
+  "palette.cmd.space-mark": "스페이스: 색상과 아이콘",
 
   "palette.herdr.tab-new": "새 탭",
   "palette.herdr.tab-rename": "탭 이름 바꾸기",

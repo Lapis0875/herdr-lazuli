@@ -1152,3 +1152,116 @@ turn, `session_info_update {title}`, and logs `Prompt on session <id>: <first 10
 
 Environment knobs for tests: `FAKE_ACP_PERMISSION_MS`, `FAKE_ACP_INIT=fail|hang|exit`, `FAKE_ACP_IGNORE_TERM=1`,
 `FAKE_ACP_LOG=<file>`.
+
+## Sheet frame and space marks (DESIGN F; 2026-12-04)
+
+Ported in part from Herdr's `sheet-tabs`, `sheet-pane` and `sheet-side` mods (0.1.20, Apache-2.0; each file says so in
+its header). Shared keys: `lazuli.space.icons`, `lazuli.panels` (`KEY.spaceIcons`, `KEY.panels`) and Herdr's own
+`space.colors` (`HERDR_KEY.spaceColors`), all in `sys/state.js`.
+
+### core/ink.js — pure
+
+```js
+export function luminance(hex): number              // relative luminance; anything not #rrggbb(aa) reads as #000000
+export function inkOn(hex): "#000000" | "#ffffff"   // whichever contrasts more
+export function mix(bg, fg, weight): "#rrggbb"       // weight clamped to 0..1 (non-number: 0), lowercase output
+export function programInk(bg): {primary, secondary, tertiary, hover}
+// primary = secondary = inkOn(bg); tertiary = mix(bg, ink, 0.78) (≥ 4.5:1 on black, white, #0e1626, #f6f8fc);
+// hover = mix(bg, ink, 0.12)
+```
+
+### core/tab-label.js — pure
+
+```js
+export function cleanTitle(s): string   // as Herdr's `clean`: drops every leading char that is not a letter, digit, opening
+                                        // bracket or opening curly quote (status glyphs, straight quotes, dots, dashes),
+                                        // then a "[ ! ] " / "[ . ] " prefix
+export function tabLabel(tab /*{name, named}*/, lead /*{title, terminal, program:{name, key, agent}} | null*/, fallback): string
+```
+
+A named tab keeps its name. An unnamed tab shows its lead pane's program name, else `fallback`. An agent tab (unnamed,
+or named after its program) shows the agent's live title when it says something: not empty, not the terminal's address,
+not the program's name or key (case-insensitive), no `@`, not a path (`~/`, `/`, `C:\`).
+
+### core/space-mark.js — pure
+
+```js
+export const SPACE_COLORS = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"]   // Herdr's PALETTE order
+export const DEFAULT_SPACE_COLOR = "ansi6"
+export const STRONG = {ansi6: "#1b8a7e", ansi3: "#c8653a", ansi4: "#3f74d9", ansi5: "#7461e0", ansi2: "#2f8f55", ansi1: "#c24f84"}
+export const SPACE_ICONS: string[]        // 36 names of mods/lazuli/ui/icons/*.svg, picker order (6 rows of 6)
+export function markFill(color): string   // token → STRONG; #rrggbb → as given; anything else → STRONG.ansi6
+export function markInk(fill): "#ffffff" | "#1b1b1b"   // white on STRONG (any case); #1b1b1b on a hex above luminance 0.18
+export function leadingEmoji(name): string | null      // sheet-side's rule: keycaps, flags, ZWJ sequences, skin tones, VS16-less pictographs
+export function markGlyph(name, icon): {kind: "icon", icon} | {kind: "emoji", text} | {kind: "letter", text}
+export function markLabel(name, icon): string          // the name, without the emoji when the emoji is the glyph; never empty ("?")
+export function labelPositions(title, label, positions): number[]   // palette hits (UTF-16 indices into title) moved onto
+                                                                    // label when label is title minus a prefix; hits in the prefix dropped
+export function markOf(space /*{id, name}*/, colors, icons): {fill, ink, glyph, label}
+export function machineOfSpaceId(id): string | null    // "machine/…" → "machine"; a local id or an empty machine part → null
+export function planMarks({spaces /*[{id, name}]*/, colors, icons, ready /*(machine | null) => boolean*/})
+  : {colors, icons, colorsChanged, iconsChanged}
+```
+
+- Glyph order: an icon from `SPACE_ICONS` > the leading emoji > the first code point after leading blanks, upper-cased
+  (`"?"` for an empty name). An unknown icon name is ignored.
+- `planMarks` gives each live space without a color (a falsy value) the least used token in `SPACE_COLORS` order,
+  counting only token values; the space named `"~"` gets none; icons are never assigned. It deletes the entries (both
+  maps, any value) of ids not among `spaces` only when `spaces` holds at least one id and `ready(machineOfSpaceId(id))`
+  is `true`, asking each machine once. It never mutates its inputs, keeps values it does not know, reads a non-object
+  map as `{}`, and a second run on its output changes nothing.
+
+### core/panel-memory.js — pure
+
+```js
+export function stepPanelMemory(state /*{space, pending, intent}*/, input /*{space, shown, stored, children, now}*/)
+  : {state, command: {kind: "show", child} | {kind: "hide"} | null, save: {[spaceId]: child | null} | null}
+export function intendPanel(state, child, now): state   // an explicit open: intent = {want: child, until: now + 1000}
+export function prunePanels(stored, spaceIds, ready): {map, changed}   // drops gone spaces, planMarks' guard
+export function herdrPanels(list, own): string[] | null   // Herdr's workspace.panels without lazuli's own entries; null: no change
+```
+
+A fresh state is `{space: null, pending: null, intent: null}` (a missing `intent` reads as null). No space: nothing. The
+first space seen: no command. A switch while an explicit open is in time (`intent`, set by `bus.js` `openPanel` and
+`togglePanel` through `sys/panel-memory.js` `intend`) restores nothing: it waits for that child instead, then saves it
+for the new space, so a call-tree toast that opens the tree on another space's agent keeps the tree. Any other switch
+shows the space's stored child when it is in `children`, else hides the panel, then waits until `shown` matches or
+1,000 ms pass (`pending = {want, until}`), saving nothing meanwhile. Otherwise `save` is `{...stored, [space]: shown}`
+when `shown` differs from the stored value, except that a hidden panel never overwrites a stored child missing from
+`children`. `prunePanels` removes the entries of gone spaces with `planMarks`' guard (at least one live id; that id's
+machine ready).
+
+### sys/space-marks.js and sys/panel-memory.js
+
+```js
+// sys/space-marks.js
+export const PICKER = {width: 256, height: 392}
+export function colors(): object; export function icons(): object        // shared maps, {} when not objects
+export function markOf(space): {fill, ink, glyph, label}                  // reads only; safe in render
+export function setColor(spaceId, token): boolean   // a SPACE_COLORS token for a space in spaces(); false under checking()
+export function setIcon(spaceId, icon | null): boolean   // a SPACE_ICONS name or null (removes the key); same guards
+export function ensure(): void      // planMarks over spaces() with ready = that machine's machines() slot is "ready"; writes only changed maps
+export function openPicker(spaceId, {dialog = false} = {}): string | null   // openOverlay {mod: "lazuli", kind: popup|dialog,
+                                                                            // frame: "none", ...PICKER, props: {view: "space-mark", space}}
+// sys/panel-memory.js
+export function sync(now): {pending: boolean}
+export function intend(child): void   // an explicit open of the panel on `child` (bus.js openPanel, togglePanel)
+// show: layout.select panel-body + layout.show panel, then showCenter(center) if the center moved;
+// hide: bus.js hideInCenter("panel"); save: setShared("lazuli.panels", save); then prunePanels with the machines()
+// rule of ensure(). Once per load it also removes lazuli's former entries (PANELS minus files and changes) from
+// Herdr's `workspace.panels` with herdrPanels. Nothing under checking().
+```
+
+### Views and wiring
+
+- `views/tabs.js` (`VIEWS.tabs`, props `{inset, preview?}`): the tab row. Reads `center.active`, `view.active`,
+  `work.corners.radii[0]` and the sidebar's width. Calls `sync(Date.now())` on each render unless `preview`, and renders
+  again a second later while a restore is pending.
+- `views/space-mark.js` (`VIEWS["space-mark"]`, props `{space, overlay, preview?}`): the picker; writes only through
+  `setColor`/`setIcon`; `key(event, cx)` serves the `lazuli.key:` hook.
+- `ui/space-mark.js` `SpaceMark(mark, {size = 16})`: the tile. `ui/kit.js` `IconButton(…, {ink: {rest, strong, hover}})`
+  draws on a program color.
+- `views/sidebar.js` calls `ensure()` in the nav copy's render (not the footer, not a preview). The space tree, the rail
+  and the palette's space rows (`sys/search.js` space entries carry `space: id`) draw `SpaceMark`.
+- `views/shell/menus.js` `spaceItems` adds "Color and icon…" (`{kind: "space-mark", space}`, `actions.js` → popup);
+  `views/shell/services.js` handles `lazuli.space-mark` (dialog for the active space, a toast when there is none).

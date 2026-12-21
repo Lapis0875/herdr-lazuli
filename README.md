@@ -10,10 +10,11 @@ of it; it needs nothing besides Herdr, Node.js and the GitHub CLI, plus Hermes A
 
 ![lazuli](docs/mockups/overview/shots/overview-en-dark.png)
 
-*A mockup of the layout in the Lapis dark theme: sidebar with spaces, tabs and agents; tabs and bell; the work view with
-an agent pane; the right panel on Files with its kind icons; the activity rail; the status bar. Made-up content, drawn
-from the mod's own text and icon rules by `docs/mockups/overview/build.py`. The layout picker's thumbnail is
-`layouts/lazuli.svg`.*
+*A mockup of the layout in the Lapis dark theme: sidebar with spaces (each with its color and icon mark), tabs and
+agents; the tab row with the active tab joined to the sheet, and the bell; the sheet holding an agent pane under its
+header (program, `~/folder · branch`) and the Files panel with its kind icons; the activity rail; the status bar.
+Made-up content, drawn from the mod's own text and icon rules by `docs/mockups/overview/build.py`. The layout picker's
+thumbnail is `layouts/lazuli.svg`.*
 
 lazuli replaces `lstack-herdr`, which was a generated fork of [cockpit](https://github.com/quaresc/cockpit). It keeps
 what that layout did and drops its cockpit dependency; cockpit's Runbook, Documents, Meetings, Monitor and Mail are not
@@ -57,9 +58,10 @@ part of it. A one-time migration brings your to-do list, routines, sidebar pins 
   under the terminal that started them, live. A row opens its task, shared context and result; "Open Transcript"
   follows a subagent's transcript read-only. The run view shows one run as cards, also in a window of its own.
 
-**File tabs.** A file opens as a Herdr tab in the center. A single click opens the space's preview tab (its name
-starts with `◦`), reused for the next file; a double click or your first edit pins it. A file already open gets its tab
-focused. `●` marks unsaved edits. ⌘⇧V cycles the modes, ⌘⇧O opens a file by fuzzy search.
+**File tabs.** A file opens as a Herdr tab in the center. A single click opens the space's preview tab (an eye in the
+tab row; its Herdr name starts with `◦`), reused for the next file; a double click or your first edit pins it. A file
+already open gets its tab focused. Unsaved edits show as a ring in the tab row and `●` elsewhere. ⌘⇧V cycles the modes,
+⌘⇧O opens a file by fuzzy search.
 
 | File | Opens in | Modes |
 |---|---|---|
@@ -85,6 +87,13 @@ focused. `●` marks unsaved edits. ⌘⇧V cycles the modes, ⌘⇧O opens a fi
 
 **Across the window:**
 
+- **Tab row and sheet.** The work view is one sheet with rounded corners, and the active tab is part of it. A
+  full-screen program that paints its own background (btop, Vim) colors the tab, the pane header and the sheet alike,
+  with the header's text in black or white. Pane headers show the program, then its folder and branch. Drag tabs to
+  reorder, double-click to rename, scroll the row a tab at a time. Each space reopens the side panel it last showed.
+- **Space colors and icons.** Every space has a tile in its color, with the icon you chose, else the emoji its name
+  starts with, else its first letter. Right-click a space › "Color and icon…", or the palette command "Space: Color and
+  icon", picks from six colors and 36 icons. The colors are Herdr's own, so its main layout shows the same ones.
 - **Session restore.** When Herdr gives a terminal a fresh shell (a reboot, a logout, a crash), the Claude Code, Codex
   or OMP session that ran in it comes back: lazuli types the tool's resume command, with its original flags. Home
   lists the terminals whose restore is pending or failed; ⌥⌘R tries them again.
@@ -110,7 +119,7 @@ focused. `●` marks unsaved edits. ⌘⇧V cycles the modes, ⌘⇧O opens a fi
 | | |
 |---|---|
 | macOS | built and used on macOS 27, Apple silicon |
-| [Herdr app](https://herdr.dev) | 0.1.16, with its shipped `tabs` and `changes` mods; `herdr-app` on `PATH` for the install steps |
+| [Herdr app](https://herdr.dev) | 0.1.19 or newer (built on 0.1.20: the sheet frame needs its corner cut, program-colored pane headers and bare Changes panel), with its shipped `changes` and `new-menu` mods; `herdr-app` on `PATH` for the install steps |
 | [Node.js](https://nodejs.org) | `node` on `PATH`, 22 or newer (the HTML viewer uses Node's built-in WebSocket); built with 26.13 |
 | [GitHub CLI](https://cli.github.com) | `gh`, signed in with `gh auth login`: Inbox, pull requests, CI, Review's PR scope |
 | An agent CLI | for the AI features (recap, walkthrough, AI plan, agent routines): [OMP](https://omp.sh) (`omp`) by default; Claude Code (`claude`) or Codex (`codex`) through the settings |
@@ -431,8 +440,9 @@ panel's listing, file reads, quick open, `git`, Review's `gh`, the session looku
   exit), `bin/pdfd-<hash>`, `pdfd-<home>.json` (one per Herdr app home), `chrome.json` (both 0600), `broker.lock`, `chrome-profile/`, `chrome.log`,
   `broker.log`; Assistant bridge discovery, stable lock, and logs in `assistant/<home8>/v2/` (log rotated at 5 MiB).
 - `~/.herdr/worktrees/<repo>/auto/<slug>-<id>`: a routine's worktree, removed after the run when it left nothing.
-- Herdr's shared state (`shared.json`): `lazuli.*` keys, among them the open file tabs and the Assistant's selected chat
-  and collapsed groups (`lazuli.assistant.ui`).
+- Herdr's shared state (`shared.json`): `lazuli.*` keys, among them the open file tabs, the Assistant's selected chat
+  and collapsed groups (`lazuli.assistant.ui`), each space's icon (`lazuli.space.icons`) and side panel
+  (`lazuli.panels`); and Herdr's own `space.colors`, each space's color, shared with Herdr's main layout on purpose.
 - Terminal labels: `lazuli.resume` (what to restore), `lazuli.run`, `lazuli.sidecar`, `lazuli.view` and
   `lazuli.assistant.v2` (a bridge's profile; `lazuli.assistant` for older bridges).
 - What you save, create, rename or delete. A delete goes to the Trash where `/usr/bin/trash` exists.
@@ -503,11 +513,8 @@ chip says so. Devices never show the chip.
 ## Limits
 
 - **macOS only.** The PDF renderer is PDFKit, and notifications, picture sizes and the system language use macOS
-  programs. Built on Herdr 0.1.16; other versions are untested.
+  programs. Built on Herdr 0.1.20; versions before 0.1.19 cannot draw the layout, and other versions are untested.
 - **One copy per Herdr app home**, in `mods/lazuli`: the scripts' paths and the commands use that name.
-- **Tabs while the work view shows one agent (⌥⌘A).** Herdr keeps the pane of the agent shown there focused, so a tab
-  without an agent picked in Herdr's tab strip snaps back to that agent's tab. The sidebar switches the work view back
-  to the tab first, so pick such a tab there, or press ⌥⌘A before using the strip.
 - **GitHub only.** Inbox, pull requests and CI come from `gh`; there is no Linear or Jira inbox. ⌘L finds a ticket in
   the PR body or the branch name only.
 - **Routines run only while Herdr runs.** After a restart, a routine that missed runs runs once if its latest missed

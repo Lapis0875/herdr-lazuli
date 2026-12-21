@@ -9,7 +9,7 @@ is relative to this repository.
 | [cockpit](#cockpit) 0.38.5 | MIT | code ported to JavaScript: review diff, walkthrough, GitHub query, to-do, queue and routine formats | below |
 | [herdr-walkthrough](#herdr-walkthrough) | MIT | the walkthrough prompt, schema and checks, through cockpit | below |
 | [marked](#marked) 18.2.1 | MIT | `mods/lazuli/vendor/marked.esm.js` | `mods/lazuli/vendor/marked.LICENSE` |
-| [Herdr app](#herdr-app) | Apache-2.0 | the Files panel's folder listing and tree, ported; the sidebar glyph | `LICENSES/Apache-2.0.txt` |
+| [Herdr app](#herdr-app) | Apache-2.0 | the Files panel's folder listing and tree, the tab row, program-colored ink, space marks and panel memory, ported; the sidebar glyph and the tab feet | `LICENSES/Apache-2.0.txt` |
 | [Lucide](#isc-license-lucide) | ISC (Feather icons: MIT) | the icons in `mods/lazuli/ui/icons/` | `LICENSES/Lucide.txt` |
 | [Pretendard](#sil-open-font-license-11-pretendard) | SIL OFL 1.1 | `mods/lazuli/fonts/Pretendard-*.otf` | `mods/lazuli/fonts/Pretendard-OFL.txt` |
 
@@ -110,8 +110,9 @@ The full licence text is in `LICENSES/Apache-2.0.txt`.
 
 ### Herdr app
 
-- Source: the Herdr app (https://herdr.dev), 0.1.16, and the mods it ships. The app's `LICENSE` is the Apache License
-  2.0 text and names no copyright holder, so the credit goes to the Herdr app (herdr.dev).
+- Source: the Herdr app (https://herdr.dev), 0.1.16 (the `files` and `workspace-chrome` parts) and 0.1.20 (the `sheet-*`
+  parts), and the mods it ships. The app's `LICENSE` is the Apache License 2.0 text and names no copyright holder, so the
+  credit goes to the Herdr app (herdr.dev).
 - From its `files` mod: the folder tree of the Files panel, ported (through lstack-herdr's Files panel, which ported
   it first) and changed by lazuli:
   - `mods/lazuli/views/files-ops.js`: the folder listing (Herdr's `sh -c` listing script byte for byte, run with
@@ -124,6 +125,20 @@ The full licence text is in `LICENSES/Apache-2.0.txt`.
     section 4(b) of the licence asks of changed files.
 - From its `workspace-chrome` mod: `mods/lazuli/ui/icons/sidebar.svg`, its `sidebar.svg` glyph with a stroke width of
   1.75 instead of 1.5.
+- From its `sheet-tabs`, `sheet-pane` and `sheet-side` mods (0.1.20), ported and changed by lazuli:
+  - `mods/lazuli/views/tabs.js`: the tab row whose active tab joins the sheet below it, takes the program's color, scrolls
+    a tab per wheel notch or swipe and reorders by drag. Changed: redrawn with lazuli's tokens and text, file-tab marks,
+    lazuli's tab menu, no panel or window buttons, no sidebar handling, and joined only while the work view shows.
+  - `mods/lazuli/ui/tab-foot-left.svg` and `tab-foot-right.svg`: the concave feet of the joined tab.
+  - `mods/lazuli/core/tab-label.js`: how a tab follows its agent's live title (`sheet-tabs`' `label` and `clean`).
+  - `mods/lazuli/core/ink.js`: black or white ink on a program's background, and the mixed tones of the pane header
+    (`sheet-tabs`' `inkOn` and `mix`, `sheet-pane`'s `programInk`).
+  - `mods/lazuli/core/panel-memory.js`: the side panel remembered per space (`sheet-tabs`' `syncPanel`). Changed: kept
+    in `shared("lazuli.panels")`, and restoring or closing it never moves lazuli's center stack.
+  - `mods/lazuli/core/space-mark.js`: the six space colors, their strong fills and ink, the leading-emoji rule, the
+    least-used color for a new space and the cleanup of gone spaces (`sheet-side`'s `spaces.js`). Changed: an icon per
+    space, and cleanup waits per machine.
+  - Each file says in its header comment where it comes from, under the Apache License 2.0.
 
 ## ISC License: Lucide
 
@@ -137,7 +152,9 @@ The full licence text is in `LICENSES/Apache-2.0.txt`.
   `file-braces`, `file-check`, `file-cog`, `file-database`, `file-digit`, `file-image`, `file-key`, `file-lock`,
   `file-minus`, `file-music`, `file-play`, `file-spreadsheet`, `file-terminal`, `file-type`, `folder-archive`,
   `folder-bookmark`, `folder-check`, `folder-code`, `folder-cog`, `folder-down`, `folder-git-2`, `folder-input`,
-  `folder-kanban`, `folder-key`, `folder-lock`, `folder-output`, `folder-root`.
+  `folder-kanban`, `folder-key`, `folder-lock`, `folder-output`, `folder-root`; 14 more for space marks were taken from
+  `lucide-static` 1.87.0 under their Lucide names: `book-open`, `briefcase`, `bug`, `cloud`, `cpu`, `database`,
+  `flask-conical`, `gamepad-2`, `heart`, `house`, `music`, `package`, `rocket`, `star`.
 - In this repository: every icon in `mods/lazuli/ui/icons/` except `sidebar.svg` (Herdr's, above), drawn with a stroke
   width of 1.75; a few under other file names (for example, `external.svg` is Lucide's `external-link`).
 - The licence, with the MIT License of the icons Lucide derives from Feather (© 2013-present Cole Bemis), is in

@@ -339,13 +339,18 @@ export function Button(id, label, { variant = "secondary", icon, kbd, onClick, d
 
 /** An icon-only button, 26 px (`size: "lg"`: 32 px, the panel rail). `label` is announced and shown as the
  *  tooltip. `selected`: the rail's open panel (accent glyph on the selected fill). `count` puts a pyrite
- *  count on its corner (the bell). */
-export function IconButton(id, icon, label, { onClick, selected = false, disabled = false, size = "md", iconSize, tooltip = true, count, look } = {}) {
+ *  count on its corner (the bell). `ink`: `{rest, strong, hover}` for a button on a color that is not the theme's (a
+ *  program's own background, core/ink.js programInk): the glyph at rest, the glyph on hover, focus and selected, and
+ *  the hover and selected fill. */
+export function IconButton(id, icon, label, { onClick, selected = false, disabled = false, size = "md", iconSize, tooltip = true, count, look, ink } = {}) {
   const k = tokens();
   const side = size === "lg" ? k.control.lg : k.control.md;
-  const hover = (s) => s.bg(selected ? k.bg.selected : k.bg.hover).text_color(selected ? k.accent : k.text.primary);
-  const active = (s) => s.bg(k.bg.selected);
-  const focus = (s) => s.border_color(k.accent);
+  const fill = ink ? ink.hover : k.bg.selected;
+  const glyph = ink ? (selected ? ink.strong : ink.rest) : selected ? k.accent : k.text.secondary;
+  const strong = ink ? ink.strong : selected ? k.accent : k.text.primary;
+  const hover = (s) => s.bg(ink ? ink.hover : selected ? k.bg.selected : k.bg.hover).text_color(strong);
+  const active = (s) => s.bg(fill);
+  const focus = (s) => s.border_color(ink ? ink.strong : k.accent);
   let el = BaseButton.new(id)
     .h_flex()
     .tab_index(0)
@@ -357,8 +362,8 @@ export function IconButton(id, icon, label, { onClick, selected = false, disable
     .rounded(k.radius.md)
     .border_1()
     .border_color(TRANSPARENT)
-    .bg(selected ? k.bg.selected : TRANSPARENT)
-    .text_color(selected ? k.accent : k.text.secondary)
+    .bg(selected ? fill : TRANSPARENT)
+    .text_color(glyph)
     .selected(selected)
     .accessibility_label(label)
     .disabled(disabled)

@@ -1,7 +1,8 @@
 // The sidebar (mockup A, left column) between the brand row and the footer: the search field that opens the palette,
 // the places (Home, Work, then the pinned apps from settings().pins with what waits in each), and the space tree
 // (views/shell/spaces.js). Pinned apps reorder by drag and come out by right click. Folded below 160 px it draws a
-// rail: the places as icons, the spaces as letter tiles.
+// rail: the places as icons, the spaces as their marks (ui/space-mark.js). Its render also gives new spaces a color
+// and forgets the marks of closed ones (sys/space-marks.js ensure), in the sidebar copy only, not the footer's.
 //
 // `props().footer === true` draws the sidebar's footer instead, in place of Herdr's workspace-chrome footer: lazuli's
 // settings, Herdr's settings (with the update-ready dot), and Add machine.
@@ -12,6 +13,7 @@ import { props, run, setAgentOrder, spaces, updates, window as appWindow } from 
 import * as store from "../sys/store.js";
 import * as todo from "../sys/todo.js";
 import { NODE, STORE } from "../sys/state.js";
+import { ensure as ensureMarks, markOf } from "../sys/space-marks.js";
 import * as assistant from "../sys/assistant.js";
 import { isRunning } from "../core/assistant-chat.js";
 import { pendingPermissions } from "./assistant/model.js";
@@ -19,6 +21,7 @@ import { activeChild, showCenter } from "../sys/bus.js";
 import { t } from "../core/i18n.js";
 import { tokens } from "../ui/tokens.js";
 import { ViewRoot, Text, Icon, IconButton, Kbd, Count, Row, SectionHeader, StatusDot, withTooltip } from "../ui/kit.js";
+import { SpaceMark } from "../ui/space-mark.js";
 import { fitRail, openMenu, openSettings, sidebarNarrow, togglePalette, toggleSidebar } from "./shell/actions.js";
 import { pinItems } from "./shell/menus.js";
 import { SpaceTree } from "./shell/spaces.js";
@@ -294,8 +297,9 @@ export default class Sidebar {
           .gap(4)
           .overflow_y_scrollbar()
           .children(
-            (spaces() ?? []).map((s) =>
-              withTooltip(
+            (spaces() ?? []).map((s) => {
+              const on = s.active && center === "work";
+              return withTooltip(
                 h_flex()
                   .id(`rail-space-${s.id}`)
                   .flex_none()
@@ -305,24 +309,22 @@ export default class Sidebar {
                   .justify_center()
                   .rounded(k.radius.md)
                   .cursor_pointer()
-                  .bg(s.active && center === "work" ? k.bg.selected : k.bg.raised)
+                  .bg(on ? k.bg.selected : "#00000000")
                   .border_1()
-                  .border_color(k.line.soft)
-                  .text_size(k.fontSize.sm)
-                  .font_weight(k.weight.semibold)
-                  .text_color(s.active ? k.text.primary : k.text.secondary)
+                  .border_color(s.active && !on ? k.line.strong : "#00000000")
+                  .role("button")
                   .accessibility_label(s.name)
-                  .hover((st) => st.border_color(k.line.strong))
+                  .hover((st) => st.bg(on ? k.bg.selected : k.bg.hover))
                   .on_click(() => {
                     if (this.preview) return;
                     run("space.select", { id: s.id });
                     if (center !== "work") showCenter("work");
                   })
-                  .child([...String(s.name ?? "?")][0]?.toUpperCase() ?? "?")
+                  .child(SpaceMark(markOf(s), { size: 20 }))
                   .when(s.status === "blocked" || s.status === "done" || s.status === "working", (e) => e.child(div().absolute().top(-2).right(-2).child(StatusDot(s.status, { size: 7 })))),
                 s.branch ? `${s.name} · ${s.branch}` : s.name,
-              ),
-            ),
+              );
+            }),
           ),
       );
   }
@@ -331,6 +333,7 @@ export default class Sidebar {
     const k = tokens();
     const narrow = sidebarNarrow();
     if (this.footer) return this.footerView(k, narrow);
+    if (!this.preview) ensureMarks();
     const center = activeChild(NODE.center);
     if (narrow) return this.railView(k, center);
     const { rows, order } = this.tree.build({ k, cx, preview: this.preview });
