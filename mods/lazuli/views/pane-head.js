@@ -3,7 +3,8 @@
 // - A lazuli file tab's pane, or its HTML viewer pane: the file tab's own header row (U5's file/ui/head.js: breadcrumb,
 //   save state, Edit / Split / Preview, view in Chrome), so a file tab has one header row as in mockup A; the file view
 //   hides its own row while this one draws it.
-// - Any other pane, on one line: the program and its title, then `~/folder · branch`, then its agent state.
+// - Any other pane, on one line: the program, the role lazuli-office gave the pane (one badge, when it set one), its
+//   title, then `~/folder · branch`, then its agent state.
 // On hover or while focused, the pane's controls follow on the right: open in the external editor, fork the agent's
 // session, split right or down, zoom, close. A click focuses the pane; a double click on a terminal's header zooms it.
 // When the program paints its own background (btop, vim: the layout's `program_background` header, DESIGN F3), Herdr
@@ -11,11 +12,13 @@
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, spaces } from "herdr";
+import { panes, props, run, shared, spaces } from "herdr";
 import { entryOf } from "../sys/filetabs.js";
+import { PEER_KEY } from "../sys/state.js";
 import { fileHeadFor, fileHeader, fileHeadActions } from "../file/ui/head.js";
 import { t } from "../core/i18n.js";
 import { programInk } from "../core/ink.js";
+import { roleOf } from "../core/vitals.js";
 import { tokens } from "../ui/tokens.js";
 import { ViewRoot, Icon, IconButton, ProgramIcon, Spinner, StatusDot, Badge, Text } from "../ui/kit.js";
 import { act, canFork, editorName } from "./shell/actions.js";
@@ -26,6 +29,23 @@ const CLEAR = "#00000000";
 // One control's room in the row: a 26 px button and the 2 px gap before it.
 const CONTROL_W = 28;
 const isAgent = (p) => Boolean(p?.program?.agent || p?.app || p?.status);
+
+/** A small badge drawn on the program's own background (`ink`: core/ink.js programInk) instead of the theme's. */
+function inkBadge(k, ink, text, color) {
+  return h_flex()
+    .flex_none()
+    .h(18)
+    .px(6)
+    .items_center()
+    .rounded(k.radius.sm)
+    .bg(ink.hover)
+    .text_size(k.fontSize.xs)
+    .line_height(`${k.lineHeight.xs}px`)
+    .font_weight(k.weight.medium)
+    .whitespace_nowrap()
+    .text_color(color)
+    .child(text);
+}
 
 export default class PaneHead {
   constructor(name) {
@@ -49,25 +69,21 @@ export default class PaneHead {
     if (st === "working") return Spinner({ size: 12, color: ink?.primary, label: t("shell.stage.working") });
     if (st === "blocked") {
       if (!ink) return Badge(t("shell.pane.needsYou"), { tone: "blocked" });
-      return h_flex()
-        .flex_none()
-        .h(18)
-        .px(6)
-        .items_center()
-        .rounded(k.radius.sm)
-        .bg(ink.hover)
-        .text_size(k.fontSize.xs)
-        .line_height(`${k.lineHeight.xs}px`)
-        .font_weight(k.weight.medium)
-        .whitespace_nowrap()
-        .text_color(ink.primary)
-        .child(t("shell.pane.needsYou"));
+      return inkBadge(k, ink, t("shell.pane.needsYou"), ink.primary);
     }
     if (st === "done") {
       if (!ink) return StatusDot("done", { label: t("shell.stage.done") });
       return div().flex_none().size(7).rounded(k.radius.full).bg(ink.primary).accessibility_label(t("shell.stage.done"));
     }
     return null;
+  }
+
+  /** The pane's role that lazuli-office set (`PEER_KEY.officeRoles`, core/vitals.js roleOf) as one badge; null when
+   *  there is none, the key is absent or its shape is not v1, so the header draws as before. */
+  role(pane, ink) {
+    const role = roleOf(shared(PEER_KEY.officeRoles), pane);
+    if (!role) return null;
+    return ink ? inkBadge(tokens(), ink, role, ink.secondary) : Badge(role);
   }
 
   /** The pane's controls, shown on hover or while it has the keyboard. `edit`: the path the editor opens; `ink`: the
@@ -138,6 +154,7 @@ export default class PaneHead {
     const title = typeof p.title === "string" ? p.title.replace(/^[^@\s]+@[^:\s]+:\s*/, "") : "";
     const where = [shortPath(p.cwd), p.branch].filter(Boolean).join(" · ");
     const st = this.status(p.status, ink);
+    const role = this.role(pane, ink);
     const controls = showControls ? this.controls(p, p.cwd ? { path: p.cwd, on: machine, folder: true } : null, machine, ink) : [];
     const nameInk = ink ? (p.focused ? ink.primary : ink.secondary) : p.focused ? k.text.primary : k.text.secondary;
     return root
@@ -154,6 +171,7 @@ export default class PaneHead {
       })
       .child(icon)
       .child(div().flex_none().max_w(260).truncate().font_weight(k.weight.medium).text_color(nameInk).child(name))
+      .when(Boolean(role), (e) => e.child(role))
       .when(Boolean(program && title && title !== name && title !== p.terminal), (e) => e.child(Text(title, { size: "sm", tone: "secondary", truncate: true, color: ink?.secondary }).max_w(280)))
       .child(div().flex_1().min_w(0).truncate().text_color(ink?.tertiary ?? k.text.tertiary).child(where))
       .when(Boolean(st), (e) => e.child(st))
