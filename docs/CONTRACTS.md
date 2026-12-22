@@ -1414,3 +1414,766 @@ the entry). Invalid or undeclared children are left out; built-in ids are left o
   [INFERENCE: not observed]; the other mod's uninstaller removes the node.
 - A child of the shown stack that another mod also lists in Herdr's `workspace.panels` loses that entry once per load
   (the cleanup above).
+
+## Agent Sidebar, Machine Stats, Agent Usage and lazuli-office (2026-12-21)
+
+Rebuilt from herdr-powertools 2b4ec19 (Apache-2.0: `mark-agents-unread`, `machine-stats`, `agent-usage`) and wired to
+the separate mod `lazuli-office` (herdr-lazuli-office, pixel-hq art). Decisions: no unread marker (the priority list uses
+`lazuli.seen`, snooze and stage); the machine stats shell scripts are copied (macOS and Linux) with the Apache-2.0 notice
+and "modified"; Usage reads local files only (OMP, Claude Code, Codex and Antigravity `agy`; DESIGN A4 gains agy); lazuli
+computes context % from session files and a terminal label `agent.context` wins. Everything below that names a module
+in `core/` follows the conventions at the top of this file (pure, no throws for JSON-like input, `now` an argument, codes
+not text).
+
+### Names in sys/state.js and the wiring
+
+| Name | Value | Writer | Readers |
+|---|---|---|---|
+| `KEY.agentsSort` | `"lazuli.agents.sort"`: `"space"` or `"priority"` (`AGENT_SORTS`; absent or anything else reads as `"space"`, the space tree) | `setAgentSort` (`views/shell/agent-list.js`): the sidebar header's Spaces / Agents toggle and the `agents.sort` command | `views/sidebar.js`, `views/shell/agent-list.js` |
+| `KEY.stats` | `"lazuli.stats"`: `{v: 1, machines: {[machine \| ""]: Sample}}`, `""` this computer, or null | `sys/machine-stats.js` | `views/shell/machine-stats.js`, `views/machine-card.js` |
+| `KEY.vitals` | `"lazuli.vitals"` (cross-mod, below) | `sys/vitals.js` | lazuli-office |
+| `KEY.limits` | `"lazuli.limits"` (cross-mod, below) | `sys/limits.js` | lazuli-office |
+| `KEY.seen` | `"lazuli.seen"` (declared before, never written until now): `{[address]: ms}`, when the person last looked at that agent | `sys/agent-tasks.js` (`markSeen`) | `core/attention.js` `rank` |
+| `PEER_KEY.officeRoles` | `"lazuli-office.roles"` (cross-mod, below); lazuli never writes it | lazuli-office | `views/pane-head.js` (`roleOf`) |
+| `lazuli.badge.office` | `{count, tone}` (cross-mod, below); no constant: `views/activity.js` reads `lazuli.badge.<child>` | lazuli-office | `views/activity.js` (unchanged) |
+| `STORE.limits` | `"limits"`: `{v: 1, at, list: Limit[], sources, error}`; snapshot on | `sys/limits.js` | `views/usage/**` (the Usage screen, the status bar chip), Home's limit row (`views/apps/home-strip.js`) |
+| `STORE.tasks` | `"tasks"`: `{v: 1, at, by: {[address]: {tool, tasks: Task[] \| null}}}`; always `snapshot: false` | `sys/agent-tasks.js` | `views/shell/agent-list.js`, `views/shell/spaces.js` |
+| `STATS_INTERVALS` | `[10, 30, 60]` (seconds; first = default) | | settings |
+| `USAGE_SOURCES` | `["omp", "claude", "codex", "agy"]` | | settings, `sys/limits.js`, `sys/scan.js`, `views/usage/model.js`, Home's spend strip |
+| `AGENT_SORTS` | `["space", "priority"]` | | the sort toggle |
+
+Wiring:
+- `CENTER` ends with `"usage"`. `layouts/lazuli.json` has the matching last child of `center`, `{"id": "usage", "type":
+  "block", "content": {"mod": "lazuli", "props": {"view": "usage"}}}` (`tests/layout.test.mjs` asserts the `center`
+  stack's children equal `CENTER`), and `main.js` registers `VIEWS.usage` (`views/usage.js`).
+- `COMMANDS["go:usage"] = OWNER.status` and `COMMANDS["agents.sort"] = OWNER.status`. `sys/search.js` turns them into
+  palette rows titled `palette.cmd.go.usage` ("Agent usage") and `palette.cmd.agents.sort` ("Agents: Sort"), en and ko.
+- Both routes are registered with `sys/bus.js` `handle()` from outside `bus.js`, which imports no view:
+  - `go:usage`: `views/shell/services.js` `startServices` registers `(cx) => openUsage(cx)` (`views/usage/open.js`) and
+    drops it with the other services.
+  - `agents.sort`: `views/shell/agent-list.js` registers it when the module loads (it runs `toggleAgentSort()`: writes
+    `KEY.agentsSort` = the other entry of `AGENT_SORTS`). `bus.js` must never import `agent-list.js`: in that cycle
+    `agent-list.js` would call `handle()` before `bus.js`'s handler table exists, and the load throws.
+- `keys.json` `layout:lazuli` gains `"cmd-alt-5": "lazuli.go:usage"` (⌥⌘5; ⇧⌘U stays `next:done`, ⌘5 stays free for
+  lazuli-plan, ⌘6 for lazuli-office); `tests/layout.test.mjs` checks every binding with `isAction`. `agents.sort` has
+  no key: the palette and the sidebar toggle run it.
+- `usage` is a pinnable app (`views/sidebar.js` `PLACES` and `APPS`, `views/settings.js` `APPS`: icon `chart-line`,
+  ⌥⌘5 in its tooltip; a click on the pin runs `openUsage(cx)`, like the other entry points). `DEFAULT_PINS` is
+  unchanged (no settings migration): it shows in the sidebar once the person pins it in Settings.
+- `views/shell/services.js` `startServices` starts `sys/agent-tasks.js`, `sys/vitals.js`, `sys/limits.js` and
+  `sys/machine-stats.js` (`start(cx)`) after `sys/scan.js` and before `sys/routines.js`; `stopServices` stops them
+  (`stop()`).
+- `views/status.js` places the usage chip (`views/usage/chip.js`) before the herdr-relay chip; `views/pane-head.js`
+  draws the lazuli-office role badge ("Views at contract level" below).
+
+### Settings (data/lazuli/settings.json)
+
+```
+features: {agentTasks: boolean = true, machineStats: boolean = true, usage: boolean = true}
+stats:    {interval: 10 | 30 | 60 = 10, remote: boolean = false}          // interval in seconds
+usage:    {sources: {omp: boolean = true, claude: boolean = true, codex: boolean = true, agy: boolean = true}}
+```
+- `normalizeSettings`: a known field of another type falls back to its default (`stats.interval` must be one of
+  `STATS_INTERVALS`); a non-object `features`, `stats`, `usage` or `usage.sources` reads as `{}`; unknown fields at every
+  level are kept. `SETTINGS_VERSION` stays 2 and `migratedSettings` is unchanged: a file without the new fields reads
+  them as defaults and is not written.
+- `features.agentTasks` false: `sys/agent-tasks.js` runs no scan and sets `STORE.tasks` to `{v: 1, at, by: {}}` once; no
+  task rows. The priority order still works (it does not use tasks) and `lazuli.seen` is still kept.
+- `features.machineStats` false: no reads; `KEY.stats` set to null once; no stats row or card.
+- `features.usage` false: `sys/limits.js` reads nothing and sets `KEY.limits` to null at once (and at start when it is
+  already off); the Usage view shows its "off" empty state; no status bar chip and no limit row on Home. Home's spend
+  strip is not affected. Turned on again: one limits read at once.
+- `stats.remote` true: every connected machine whose layout is ready is read too (`exec(…, {on})`: the read-only stats
+  script runs on that machine); false: this computer only.
+- `usage.sources.<tool>` false: that tool's transcripts are not read for spend (`sys/scan.js` `refreshUsage` passes
+  `roots.<tool>: null`) and its limits are left out of `STORE.limits` and `lazuli.limits` (`scan.mjs limits` `tools`,
+  `labelLimit` skipped). Turning a source off drops its entries and republishes `lazuli.limits` at once, without a
+  read; turning one on reads once at once ("Collectors", `sys/limits.js`).
+- Changes reach the services through `sys/store.js` `onSettingsChange(fn)` (below). The store does not watch
+  `settings.json`: a hand edit applies at the next mod reload or the next settings change made in lazuli.
+- Settings view (`views/settings.js`, `views/shell/settings-parts.js`, `core/catalog/settings.*`): three sections,
+  Agent sidebar (`features.agentTasks`), Machine stats (`features.machineStats`, `stats.interval` 10 / 30 / 60 s,
+  `stats.remote`, which says it runs a read-only shell script on the remote machines) and Agent usage
+  (`features.usage`, `usage.sources` for OMP, Claude Code, Codex and agy). The views read the settings live.
+
+### core/attention.js — pure
+
+```js
+export const SECTIONS = Object.freeze(["needs", "done", "working", "idle"])   // Needs you, Done, Working, Idle
+export function sectionOf(row, o = {}): Section          // o = {snooze?: {[address]: untilMs}, now?: number}
+export function isSeen(row, seen): boolean
+export function rank(rows, o = {}): (row & {section, seen})[]   // o = {seen?, snooze?, now?}
+export function markSeen(seen, row, now, live = null): {[address]: number} | null
+```
+`row` is a `sys/fleet.js` `rows()` row or any `{address, status, stage?, since?, snoozedUntil?}`: `status` is Herdr's
+(`working blocked done idle`), `stage` is `core/stage.js`'s, `since` (ms) is when its state last changed.
+
+`sectionOf`, first rule that applies (`now` defaults to 0; a non-object row → `"idle"`):
+1. `o.snooze[address] > now` or `row.snoozedUntil > now` (finite numbers) → `"idle"`.
+2. `status === "blocked"` or `stage === "needs"` → `"needs"`.
+3. `status === "working"` or `stage === "working"` → `"working"`.
+4. `status === "done"` (finished while unseen) or `stage === "ready"` → `"done"`.
+5. Otherwise `"idle"`.
+
+`isSeen(row, seen)`: `seen[row.address]` is a finite number and, when `row.since` is a finite number, at least `since`
+(looked at after its last change). A non-object `seen` → false. Seen never changes a section: it only orders inside one.
+
+`rank`: keeps rows that are objects with a non-empty string `address`, each address once (the first); returns new
+objects `{...row, section, seen}` (input not mutated) ordered by:
+1. section, in `SECTIONS` order;
+2. unseen before seen;
+3. rows with a finite `since` before those without; then `"needs"` oldest first (ascending `since`: the longest wait
+   first) and every other section newest first (descending);
+4. input order.
+
+`markSeen(seen, row, now, live)`: a copy of `seen` (a non-object reads as `{}`) without entries whose value is not a
+finite number and, when `live` is an array, without addresses not in it; then, when `row` has a non-empty string
+`address` and `!isSeen(row, seen)`, `[address]: now`. Returns null when the result has the same entries as `seen` (no
+write needed).
+
+```js
+const rows = [{address:"t1",status:"blocked",since:300},{address:"t2",status:"blocked",since:100},{address:"t3",status:"done",since:200},
+  {address:"t4",status:"done",since:400},{address:"t5",status:"working",since:50},{address:"t6",status:"blocked",since:10,snoozedUntil:9999},
+  {address:"t7",status:"idle",stage:"needs",since:20}];
+rank(rows,{now:1000,seen:{t2:150}}).map((r) => `${r.address}:${r.section}:${r.seen}`)
+// → ["t7:needs:false","t1:needs:false","t2:needs:true","t4:done:false","t3:done:false","t5:working:false","t6:idle:false"]
+sectionOf({address:"t6",status:"blocked"},{snooze:{t6:2000},now:1000}) // → "idle";  with now 3000 → "needs"
+markSeen({t1:5,gone:1},{address:"t2",since:10},20,["t1","t2"]) // → {t1:5,t2:20}     markSeen({t2:20},{address:"t2",since:10},30) // → null
+```
+
+### core/agent-tasks.js — pure
+
+```js
+export const TASK_STATUSES = Object.freeze(["done", "active", "pending", "blocked"])
+export const NEEDLES = Object.freeze({
+  omp: ['"toolName":"todo"', '"customType":"user_todo_edit"'],
+  claude: ['"name":"TodoWrite"', '"name":"TaskUpdate"', '"task":{"id"'],
+  codex: ['"name":"update_plan"', 'tools.update_plan'],
+})
+export function toolOf(app): "omp" | "claude" | "codex" | "agy" | null
+export function parseOmp(lines: string[]): Task[] | null
+export function parseClaude(lines: string[]): Task[] | null
+export function parseCodex(lines: string[]): Task[] | null
+export function windowed(tasks, o = {}): {earlier: number, shown: Task[], more: number}   // o = {all = false, max = 8}
+export function summary(tasks): {total, done, open, current: Task | null, index: number}
+export function drawnStatus(status, agentStatus): "done" | "active" | "pending" | "blocked" | "stopped"
+```
+- `Task = {text: string, status: "done" | "active" | "pending" | "blocked"}`. A source word maps, case-insensitive:
+  `completed done complete` → done; `in_progress active in-progress` → active; `pending todo not_started` and a
+  missing status → pending; `blocked` → blocked. Any other word (`abandoned cancelled skipped deleted …`) drops the
+  task, as does a text that is not a non-empty string after trimming; texts are trimmed.
+- `toolOf(app)` reads `agent.app || agent.program.key`, lower-cased: `omp` or containing `oh-my-pi` → omp; containing
+  `claude` → claude; containing `codex` → codex; `agy` or containing `antigravity` → agy; else null (V7).
+- Parsers: `lines` are a transcript's lines in log order; a non-array → null. A line that is not JSON or not of the shape
+  below is skipped, never thrown on. The result is the newest list the lines hold, null when none does; a matching
+  record whose list is empty gives `[]` (the list was cleared). Callers may pass only the lines holding one of the
+  tool's `NEEDLES` without changing the result.
+- `parseOmp`: the last line that is `{type: "message", message: {role: "toolResult", toolName: "todo", details: {phases}}}`
+  or `{type: "custom", customType: "user_todo_edit", data: {phases}}` with `phases` an array: every `phase.tasks[]` item
+  `{content, status}` in order, phases flattened. (Checked on this Mac, OMP 19.8: `details` = `{op, phases, storage}`,
+  phase `{name, tasks}`, task `{content, status}`.)
+- `parseClaude` (powertools `replayClaude`):
+  - One line whose first non-blank character is `[`: Claude Code's task files joined as a JSON array of
+    `{id, subject, status}` → tasks sorted by `Number(id)`; not an array → null.
+  - Otherwise every line in order. A line whose `toolUseResult.task` has a non-null `id` and a string `subject` is a
+    TaskCreate result: an id not seen before is added as `{subject, status: "pending"}` (when every known task's raw
+    status is `completed`, including when there are none, the known tasks are cleared first: a new list); ids seen once
+    (deleted ones too) are never added again. Else each `message.content[]` item with `type: "tool_use"`: `name:
+    "TodoWrite"` with an array `input.todos` sets the TodoWrite list (`{content, status}` items); `name: "TaskUpdate"`
+    with `String(input.taskId)` a known task: `input.status === "deleted"` removes it, else a string `status` or
+    `subject` replaces that field. The result follows whichever of the two kinds came last: the TodoWrite list, or the
+    known tasks by `Number(id)` (`[]` when every one was deleted); null when neither came.
+- `parseCodex`: the last line whose `payload` is `{name: "update_plan", arguments}` (`arguments` a JSON string or an
+  object) with an array `plan` of `{step, status}`, or a code-mode call `{type: "custom_tool_call", name: "exec",
+  status: absent | "completed", input}` where `input` is exactly one `await tools.update_plan({…})` (optionally wrapped
+  in `text(…)`, optionally after one `// @exec:` comment line, an optional `;` at the end). Its object literal is read
+  as JSON from its string literals (only the escapes JavaScript defines; any other escape voids it), bare keys and
+  punctuation, trailing commas dropped; it is never evaluated, and anything else in `input` voids it (powertools
+  `execPlan`).
+- `windowed`: `max` an integer ≥ 3, else 8. Non-array tasks → `{earlier: 0, shown: [], more: 0}`. With `all` or at most
+  `max` tasks: all shown. Otherwise, with `here` = the first active or blocked task's index, else the first task not
+  done, else the length: when `here + 3 ≤ max − 1` the first `max − 1` tasks and `more` for the rest; else
+  `to = min(n, here + 3)`, `from = to − (max − 1 − (to < n ? 1 : 0))`, shown `tasks.slice(from, to)`, `earlier = from`,
+  `more = n − to`. Shown tasks plus one line for "N earlier" and one for "N more" never pass `max`.
+- `summary`: `index` = the first active or blocked task, else the first pending, else −1; `current = tasks[index] ??
+  null`; `done` counts done tasks; `open = total − done`. A non-array → `{total: 0, done: 0, open: 0, current: null,
+  index: -1}`.
+- `drawnStatus`: a status other than `active` as it is; `active` stays `active` while the agent is `working`, becomes
+  `blocked` while it is `blocked`, else `stopped` (the log still says in progress, but the agent stopped).
+
+```js
+parseOmp(['{"type":"message","message":{"role":"toolResult","toolName":"todo","details":{"phases":[{"name":"P1","tasks":[{"content":"a","status":"completed"},{"content":"b","status":"in_progress"},{"content":"c","status":"abandoned"}]}]}}}',"{bad"])
+// → [{text:"a",status:"done"},{text:"b",status:"active"}]
+parseClaude(['{"toolUseResult":{"task":{"id":"1","subject":"a"}}}','{"toolUseResult":{"task":{"id":"2","subject":"b"}}}',
+  '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TaskUpdate","input":{"taskId":"1","status":"completed"}}]}}']) // → [{text:"a",status:"done"},{text:"b",status:"pending"}]
+parseCodex(['{"type":"response_item","payload":{"type":"function_call","name":"update_plan","arguments":"{\\"plan\\":[{\\"step\\":\\"read\\",\\"status\\":\\"completed\\"},{\\"step\\":\\"write\\",\\"status\\":\\"in_progress\\"}]}"}}'])
+// → [{text:"read",status:"done"},{text:"write",status:"active"}]
+// T(n, a): n tasks "t0".."t<n-1">, those before index a done, a active, the rest pending
+windowed(T(12,9)) // → {earlier:5, shown:t5..t11, more:0}    windowed(T(12,2)) // → {earlier:0, shown:t0..t6, more:5}
+windowed(T(12,5)) // → {earlier:2, shown:t2..t7, more:4}     windowed(T(12,12)) // → {earlier:5, shown:t5..t11, more:0}    windowed(T(9,4),{all:true}).shown.length // → 9
+summary(T(5,2)) // → {total:5, done:2, open:3, current:{text:"t2",status:"active"}, index:2}     drawnStatus("active","idle") // → "stopped"
+```
+
+### core/machine-stats.js — pure, partly copied
+
+Header: "Portions copied from herdr-powertools (commit 2b4ec19) `packages/machine-stats/mods/machine-stats/parse.js`,
+Copyright 2026 Stefano Ginella, Apache License 2.0; modified for lazuli: split into one script per OS, Windows parts left
+out, `osFromUname` → `osOf` and `parseSh` → `parse`, a non-string answer and a figure that is not a finite number read
+as null, `level`, `fresh` and `same` added." `THIRD_PARTY_NOTICES.md` names herdr-powertools and carries its NOTICE.
+
+```js
+export const UNAME = "uname -s"
+export const SH_MAC: string, SH_LINUX: string   // POSIX sh; run as sh -c <script> sh [full]
+export const LOAD = Object.freeze([70, 85]), FULL = Object.freeze([85, 95])
+export const HEARTBEAT_MS = 60000, STALE_MS = 180000
+export function osOf(unameText): "mac" | "linux" | null
+export function scriptFor(os): string | null
+export function parse(text): Stat
+export function level(value, kind = "load"): null | "warning" | "error"   // kind "load" | "disk"
+export function fresh(sample, now): boolean
+export function same(a, b): boolean
+```
+- `SH_MAC` is the reference `SH`'s prelude (`PATH` export, `full=$1`, `disk()`) and its `Darwin)` branch; `SH_LINUX` its
+  prelude, `milli()`, `nv()` and its `*)` branch; neither keeps the `case`. Each prints `os=mac` / `os=linux` first and
+  then `key=value` lines: `cpu gpu ram disk` (percent), `ram_used_kb ram_total_kb swap_used_kb swap_total_kb
+  disk_total_kb disk_free_kb`, `cpu_name cpu_mhz cores disk_kind uptime`, `cpu_power gpu_power` (W), `cpu_temp zone_temp
+  gpu_temp` (°C), `gpu_name gpu_mhz vram_used_mb vram_total_mb`, `macmon=<one JSON line>` (macmon when installed) and
+  `vol=<total kB>|<free kB>|<kind>|<mount>`. `$1 = full` (a machine's first read) adds `cpu_name`, `disk_kind` and each
+  volume's kind. Windows (`WIN_*`, typeperf, PowerShell) is not copied.
+- `osOf`: text starting `Darwin` → mac, `Linux` → linux, else null. `scriptFor("mac" | "linux")` → the script, else null.
+- `Stat = {os: "mac"|"linux"|null, cpu, gpu, ram, disk, temp, tempFrom: "CPU"|"GPU"|null, watts, wattsFrom:
+  "system"|"chip"|"CPU"|"GPU"|"CPU+GPU"|null, cpuW, gpuW, more}` with `more = {cpuName, cpuMHz, cores: number[]|null,
+  clusters: {label, mhz, cores: number[]}[]|null, gpuName, gpuMHz, vramUsed, vramTotal, gpuMem, ramUsed, ramTotal,
+  swapUsed, swapTotal, diskTotal, diskFree, diskKind: "SSD"|"HDD"|null, disks: {mount, label: null, kind, total, free,
+  system}[]|null, uptime}`; every figure a number or null.
+- `parse` = the reference `parseSh`: lines split at the first `=` (no `=`, or an empty key: skipped); value trimmed
+  (a `vol` mount is kept as it came); a missing or non-numeric value makes that one figure null and nothing else;
+  percentages clamped to 0..100; sizes in bytes (kB × 1024, MB × 1024²); `temp` the first of `cpu_temp`, `zone_temp`
+  (`"CPU"`), `gpu_temp` (`"GPU"`); `watts` the sum of `cpuW` and `gpuW` named `"CPU"`, `"GPU"` or `"CPU+GPU"`, null
+  with neither; a `macmon` line that is JSON overrides cpu, gpu, ram, temp (cpu/gpu averages), watts (`sys_power`
+  `"system"`, else `all_power` `"chip"`), cpuW, gpuW, clusters (`cpu_tiers`, else the P and E fields), gpuMHz, gpuMem,
+  RAM, swap and uptime; one that is not JSON leaves the key=value figures; `disks` sorted with the system mount `/`
+  first (marked `system: true`), then by mount; `os` is the `os` value or null. A non-string `text` gives every figure
+  null.
+- `level`: null for a value that is not a finite number; else `n = Math.round(value)` against `LOAD` (kind `"load"`) or
+  `FULL` (kind `"disk"`): `n ≥ marks[1]` → `"error"`, `n ≥ marks[0]` → `"warning"`, else null. The codes are
+  `tokens().state` keys.
+- `Sample = Stat & {at: number, failed: boolean}`: `failed` means the last read failed and the figures are the last good
+  read's (drawn dim). `fresh(sample, now)`: `at` is a finite number and `now − at < STALE_MS` (a sample exactly 3
+  minutes old is not shown).
+- `same(a, b)`: true when `os`, `failed` and `Math.round` of `cpu gpu ram disk temp watts` are equal (what the row
+  draws; a figure that is not a finite number reads as null, so a missing one equals null); non-objects are the same
+  only as each other.
+
+```js
+const s = parse("os=mac\ncpu=12.5\ngpu=\nram=bad\ndisk=86\ndisk_total_kb=1000\nvol=1000|250||/\n");
+// s.os "mac", s.cpu 12.5, s.gpu null, s.ram null, s.disk 86, s.temp null, s.watts null, s.wattsFrom null,
+// s.more.diskTotal 1024000, s.more.disks → [{mount:"/",label:null,kind:null,total:1024000,free:256000,system:true}]
+parse("cpu_power=4.5\ngpu_power=1\n").watts // → 5.5 (wattsFrom "CPU+GPU")       parse(null).cpu // → null
+level(69.4) // → null   level(69.5) // → "warning"   level(84.4) // → "warning"   level(85) // → "error"   level(84,"disk") // → null   level(85,"disk") // → "warning"   level(95,"disk") // → "error"   level(null) // → null
+fresh({at:1000},180999) // → true   fresh({at:1000},181000) // → false   same({cpu:12.4,failed:false},{cpu:12.2,failed:false}) // → true
+```
+
+### core/limits.js — pure
+
+```js
+export const TOOLS = Object.freeze(["claude", "codex", "agy", "omp"])
+export const WINDOWS = Object.freeze({"5h": 18000000, week: 604800000, month: 2592000000})   // window → ms
+export const STALE_MS = 1800000, TIGHT_AT = 85
+export function codexLimits(record): Limit[]
+export function claudeCacheLimits(cache, at): Limit[]
+export function quotaFileLimits(file, now): Limit[]
+export function labelLimit(labels, tool, at): Limit | null
+export function normalize(list, now): Limit[]
+export function forecast(limit, now): {projected: number, runsOutAt: number | null, level: "ok"|"tight"|"over"|"dry"} | null
+export function urgent(list, now): Limit[]
+export function stale(limit, now): boolean
+export function publishable(list, now): {v: 1, at, list: {tool, window, usedPct, resetsAt, at}[]}
+export function parseLimits(value, now): {at, list: ({tool, window, usedPct, resetsAt, at} & {stale})[]} | null
+```
+`Limit = {tool: TOOLS, window: "5h"|"week"|"month", usedPct: 0..100, resetsAt: ms | null, at: ms (when read),
+source: "codex-session"|"claude-statusline"|"quota-file"|"label", plan: string | null}`.
+
+- `codexLimits(record)`: a Codex rollout record `{timestamp, type: "event_msg", payload: {type: "token_count",
+  rate_limits}}` whose `rate_limits.limit_id` is absent, null or `"codex"` and whose `limit_name` is absent, null or
+  `""` (otherwise it is one model's own limit → `[]`). Each of `primary`, `secondary` with a finite `used_percent` in
+  0..100, a finite `resets_at` (seconds) and `window_minutes` 300 (`"5h"`) or 10080 (`"week"`) gives `{tool: "codex",
+  window, usedPct: used_percent, resetsAt: resets_at × 1000, at: Date.parse(timestamp), source: "codex-session", plan:
+  rate_limits.plan_type as a string, else null}`. An unparsable `timestamp` or any other record → `[]`.
+- `claudeCacheLimits(cache, at)`: the parsed `~/.claude/statusline/.usage-cache.json` (written by a Claude Code
+  statusline script, V13) and its mtime. Times read with `ms(x)`: a finite number as is, a string through `Date.parse`,
+  else null. A number `fiveHour` → `"5h"` with `usedPct: fiveHour`, `resetsAt: ms(fiveHourResets)`. A number `sevenDay`
+  → `"week"` with `resetsAt: ms(sevenDayResets)` and `usedPct` by powertools `fromCache`: when `week` is an object with
+  `ms(week.resets) === resetsAt`, `week.peak` a number and `week.seen` an object, `week.peak`; else the highest of
+  `sevenDay`, `week.peak` (a number, same window) and the finite second values of `week.samples` pairs (same window).
+  A usedPct outside 0..100 drops that window. `source: "claude-statusline"`, `plan: null`. A non-object → `[]`.
+- `quotaFileLimits(file, now)`: one parsed `~/.local/state/herdr-usage/quotas/*.json` (powertools `quotaObservation`):
+  `v === 1`; `provider` and `source` match `^[a-z][a-z0-9-]{0,23}$`; `account`, when present, matches
+  `^[a-z0-9][a-z0-9-]{0,23}$`; `at` a safe integer with `1e12 ≤ at ≤ now`; each of `week` (168 h) and `fiveHour` (5 h)
+  that is present has a finite `pct` in 0..100 and a safe-integer `resets` with `at < resets ≤ at + (hours × 60 + 5) ×
+  60000`. Any failure → `[]`. The tool comes from `provider`: `anthropic claude` → claude, `openai codex` → codex,
+  `google gemini agy antigravity` → agy; another provider → `[]` (V15). `source: "quota-file"`, `plan: null`.
+- `labelLimit(labels, tool, at)`: `tool` in `TOOLS` and the first of `agent.quota`, `<tool>.quota` that
+  `core/vitals.js` `percentOf` reads as a number `q` (the percent of the five-hour window LEFT, as pixel-hq's statusline
+  writes it) → `{tool, window: "5h", usedPct: 100 − q, resetsAt: null, at, source: "label", plan: null}`; else null.
+- `normalize(list, now)`, in this order (a non-array → `[]`; inputs not mutated):
+  1. Keeps objects with `tool` in `TOOLS`, `window` a key of `WINDOWS`, a finite `usedPct` (clamped to 0..100) and a
+     finite `at`; `resetsAt` other than a finite number reads as null; `source` other than a string reads as
+     `"label"`, `plan` other than a string as null.
+  2. A `resetsAt ≤ now` makes that entry `usedPct: 0, resetsAt: null` (the window started again; the next reset is not
+     known).
+  3. One entry per tool and window: the greatest `[resetsAt !== null && now − at < STALE_MS ? 1 : 0, at, usedPct]`
+     (compared in that order; a fresh reading with a reset time beats a newer label without one); a full tie keeps the
+     first.
+  4. Sorted by `TOOLS` order, then `5h`, `week`, `month`.
+- `forecast(limit, now)`: null unless `window` is a key of `WINDOWS`, `usedPct` finite and `resetsAt` a finite number
+  `> now`. With `W = WINDOWS[window]`, `start = resetsAt − W`, `elapsed` = `now − start` clamped to `[0, W]` and `span =
+  max(elapsed, MIN × W)` where `MIN` is `0.2` (one hour) for `5h`, `1/7` (one day) for `week`, `1/30` for `month`:
+  `projected = round(usedPct × W / span, 1 decimal)`; `runsOutAt` = `now` when `usedPct ≥ 100`, else when `usedPct > 0`
+  `round(now + (100 − usedPct) × span / usedPct)` if that is `< resetsAt`, else null; `level` = `"dry"` (usedPct ≥ 100),
+  `"over"` (runsOutAt not null), `"tight"` (projected ≥ `TIGHT_AT`), else `"ok"`.
+- `urgent(list, now)`: `normalize(list, now)`, then for each tool (in `TOOLS` order) the entry with the highest level
+  (`dry` 3, `over` 2, `tight` 1, `ok` and no forecast 0), then the highest `projected` (its `usedPct` without a
+  forecast), then the earlier window in `5h week month` order. Stale entries count (views dim them).
+- `stale(limit, now)`: `!(now − at < STALE_MS)` (exactly 30 minutes old is stale; a non-finite `at` is stale).
+- `publishable(list, now)` → `{v: 1, at: now, list: normalize(list, now)` cut to `{tool, window, usedPct, resetsAt,
+  at}}` (the cross-mod value: no `source`, `plan`).
+- `parseLimits(value, now)`: null unless `value` is an object with `v === 1`, a finite `at` and an array `list`; entries
+  pass rule 1 of `normalize` (fields cut to the five) and gain `stale: stale(entry, now)`; rules 2–4 do not apply (the
+  writer did). Used by `sys/limits.js` to read what it published before.
+
+```js
+const now = 1000 * 86400000, D = 86400000;
+codexLimits({timestamp:"2026-12-10T12:41:00.000Z",type:"event_msg",payload:{type:"token_count",rate_limits:{limit_id:"codex",limit_name:null,
+  primary:{used_percent:10,window_minutes:300,resets_at:1796923247},secondary:{used_percent:2,window_minutes:10080,resets_at:1797510047},plan_type:"plus"}}})
+// → [{tool:"codex",window:"5h",usedPct:10,resetsAt:1796923247000,at:Date.parse("2026-12-10T12:41:00.000Z"),source:"codex-session",plan:"plus"},
+//    {tool:"codex",window:"week",usedPct:2,resetsAt:1797510047000,at:Date.parse("2026-12-10T12:41:00.000Z"),source:"codex-session",plan:"plus"}]
+// the same with rate_limits.limit_name "gpt-6-spark" → []
+normalize([{tool:"claude",window:"week",usedPct:80,resetsAt:1000,at:500,source:"claude-statusline",plan:null}],2000) // → [{tool:"claude",window:"week",usedPct:0,resetsAt:null,at:500,source:"claude-statusline",plan:null}]
+const a = {tool:"codex",window:"5h",usedPct:10,resetsAt:5000,at:100,source:"codex-session",plan:"plus"}, b = {tool:"codex",window:"5h",usedPct:30,resetsAt:null,at:4000,source:"label",plan:null};
+normalize([b,a],4500) // → [a]     normalize([a,b],6000) // → [b] (a's reset passed: 0 %, no reset time, older)
+labelLimit({"agent.quota":"75"},"claude",9) // → {tool:"claude",window:"5h",usedPct:25,resetsAt:null,at:9,source:"label",plan:null}     labelLimit({"agent.quota":"n/a"},"claude",9) // → null
+forecast({window:"week",usedPct:50,resetsAt:now+3.5*D},now) // → {projected:100,runsOutAt:null,level:"tight"}
+forecast({window:"week",usedPct:60,resetsAt:now+3.5*D},now) // → {projected:120,runsOutAt:now+7/3*D (rounded),level:"over"}
+forecast({window:"week",usedPct:10,resetsAt:now+6.5*D},now) // → {projected:70,runsOutAt:null,level:"ok"} (one day counted at least)
+forecast({window:"5h",usedPct:30,resetsAt:now+4.5*3600000},now) // → {projected:150,runsOutAt:now+8400000,level:"over"}     forecast({window:"week",usedPct:100,resetsAt:now+D},now).level // → "dry"
+urgent([{...a,resetsAt:now+4.5*3600000,at:now},{tool:"codex",window:"week",usedPct:60,resetsAt:now+3.5*D,at:now,source:"codex-session",plan:null}],now).map((l) => l.window) // → ["week"]
+parseLimits({v:2,at:1,list:[]},5) // → null      parseLimits({v:1,at:1,list:[{tool:"codex",window:"5h",usedPct:10,resetsAt:null,at:1}]},1800001).list[0].stale // → true
+```
+
+### core/vitals.js — pure
+
+```js
+export const WINDOWS: {[modelPrefix: string]: number}   // context window in tokens
+export const ENTRY_MAX_AGE_MS = 300000, HEARTBEAT_MS = 60000
+export function percentOf(value): number | null
+export function fromLabels(labels): {contextPct, model, effort, quotaLeft}
+export function windowFor(model, windows = WINDOWS): number | null
+export function contextPct(used, window): number | null
+export function transcriptVitals(tool, records, windows = WINDOWS): {contextPct, model, effort, used, window}
+export function merge(label, transcript): Vitals          // Vitals = {contextPct, model, effort, source: "label"|"transcript"|null}
+export function publishable(by, prev, now): {v: 1, at, by} | null
+export function parseVitals(value, now): {[address]: {contextPct, model, effort, at}} | null
+export function roleOf(value, pane): string | null
+```
+- `percentOf(value)`: a finite number, or a string matching `^\s*-?\d+(\.\d+)?\s*%?\s*$`, → that number rounded to an
+  integer and clamped to 0..100; anything else (`""`, `"n/a"`, `"12a"`, null, NaN, an object) → null.
+- `fromLabels(labels)`: a terminal's `labels` (`terminals()[].labels`). `contextPct`: the first of `agent.context`,
+  `claude.context`, `agy.context` that `percentOf` reads as a number; `model`, `effort`: the first non-empty trimmed
+  string of `agent.model`, `claude.model`, `agy.model` (and `.effort`); `quotaLeft`: as `contextPct` over `agent.quota`,
+  `claude.quota`, `agy.quota`. Missing → null; a non-object → all null. (pixel-hq's `claude-statusline.sh:112-116`
+  writes all of them, context and quota as whole percents, quota = percent LEFT of the five-hour window.)
+- `windowFor`: `model` lower-cased; its exact key, else the longest key that prefixes it; null when none (or not a
+  string). `WINDOWS` seed rows, from OMP's catalog on this Mac (`~/.omp/agent/models.db`, `model_cache.models[].
+  contextWindow`, read 2026-12-21; V10): `claude-opus-5`, `claude-opus-4-8`, `claude-opus-4-7`, `claude-opus-4-6`,
+  `claude-sonnet-5`, `claude-sonnet-4-6`, `claude-haiku-5-5`, `claude-fable-5`, `claude-mythos-5`: 1000000;
+  `claude-opus-4-5`, `claude-sonnet-4-5`, `claude-haiku-4-5`, `codex-mini-latest`: 200000; `gpt-6`, `gpt-5.6`,
+  `gpt-5.5`, `gpt-5.4-pro`: 1050000; `gpt-5.4`: 1000000; `gpt-5.4-mini`, `gpt-5.4-nano`: 400000. No Gemini row: no
+  local source names a Gemini 4 window (V12). Tests pass their own `windows`.
+- `contextPct(used, window)`: both finite, `used ≥ 0`, `window > 0` → `Math.round(100 × used / window)` clamped to
+  0..100; else null.
+- `transcriptVitals(tool, records, windows)`: `records` are a transcript's parsed JSON lines in log order (non-objects
+  skipped). For each fact the last record that carries it wins:
+  - `omp`: `{type: "message", message: {role: "assistant"}}`: `used` = `message.contextSnapshot.promptTokens` when
+    finite, else `usage.input + usage.cacheRead + usage.cacheWrite` (a missing field 0) when `message.usage` is an
+    object; `model` = `message.model`. `{type: "model_change", model}` → model. `{type: "thinking_level_change",
+    thinkingLevel}` → effort. Models lose a `provider/` prefix (`"anthropic/claude-mythos-5-2"` → `"claude-mythos-5-2"`).
+  - `claude`: `{type: "assistant"}` with `isSidechain !== true`, `message.model !== "<synthetic>"` and an object
+    `message.usage`: `used` = `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`; `model` =
+    `message.model`. A `"<synthetic>"` record (Claude Code's local stand-in reply, zero usage) changes nothing, so the
+    last real reply's context % holds. `{type: "api-request", params: {output_config: {effort}}}` → effort.
+  - `codex`: `{type: "turn_context", payload: {model, effort}}` → model, effort. `{type: "event_msg", payload: {type:
+    "token_count", info}}` with an object `info`: `used` = `info.last_token_usage.total_tokens` when finite, else its
+    `input_tokens + output_tokens`; `window` = `info.model_context_window` when finite and > 0 (it wins over the table;
+    V11).
+  - `agy`: `{type: "PLANNER_RESPONSE"}`: `used` = `input_tokens + cache_read_tokens + cache_creation_tokens` (a missing
+    or non-finite field 0); `model` and `effort` = `core/spend.js` `agyModel(record.model)`.
+  - `window` (unless Codex gave one) = `windowFor(model, windows)`; result `{contextPct: contextPct(used, window), model,
+    effort, used, window}`, null for anything unknown. An unknown tool or a non-array → all null.
+- `merge(label, transcript)` (either may be null): `contextPct` = label's when not null, else transcript's; `model` and
+  `effort` likewise; `source` = `"label"` when the label gave `contextPct`, `"transcript"` when only the transcript did,
+  else null.
+- `publishable(by, prev, now)`: `by` = `{[address]: {contextPct, model, effort}}`, the current values (an entry whose
+  three fields are null is left out); `prev` = the value last written (or null). Returns `{v: 1, at: now, by:
+  {[address]: {contextPct, model, effort, at: now}}}` when an address was added or removed, a field changed, or `now −
+  prev.at ≥ HEARTBEAT_MS` while `by` has an entry; else null (nothing to write). A first call with no entries and no
+  `prev` returns null.
+- `parseVitals(value, now)`: null unless `value` is an object with `v === 1`, a finite `at` and an object `by`. Keeps each
+  entry under a non-empty key that is an object with a finite `at` and `now − at ≤ ENTRY_MAX_AGE_MS` (older is ignored);
+  `contextPct` a finite number in 0..100 or null, `model`/`effort` a non-empty string or null; an entry left with three
+  nulls is dropped. Returns the map (possibly `{}`).
+- `roleOf(value, pane)`: the trimmed `value.by[pane].role` when `value` is an object with `v === 1`, `by` an object and
+  that role a non-empty string after trimming, cut to its first 40 Unicode code points
+  (`Array.from(trimmed).slice(0, 40).join("")`, lazuli-office's `ROLE_MAX`); else null.
+
+```js
+percentOf("42") // → 42   percentOf(" 42.6 % ") // → 43   percentOf(130) // → 100   percentOf("-5") // → 0   percentOf("") // → null   percentOf("12a") // → null
+fromLabels({"agent.context":"","claude.context":"40","agent.model":" opus ","agent.quota":"75"}) // → {contextPct:40,model:"opus",effort:null,quotaLeft:75}
+transcriptVitals("omp",[{type:"model_change",model:"anthropic/claude-mythos-5-2"},{type:"thinking_level_change",thinkingLevel:"medium"},
+  {type:"message",message:{role:"assistant",model:"claude-mythos-5-2",usage:{input:2,output:57,cacheRead:144555,cacheWrite:1370},contextSnapshot:{promptTokens:145927}}}])
+// → {contextPct:15,model:"claude-mythos-5-2",effort:"medium",used:145927,window:1000000}
+transcriptVitals("claude",[{type:"api-request",params:{model:"claude-opus-5-5",output_config:{effort:"medium"}}},
+  {type:"assistant",message:{model:"claude-opus-5-5",usage:{input_tokens:6,cache_read_input_tokens:120000,cache_creation_input_tokens:4000,output_tokens:300}}},
+  {type:"assistant",isSidechain:true,message:{model:"claude-haiku-4-5",usage:{input_tokens:9}}}]) // → {contextPct:12,model:"claude-opus-5-5",effort:"medium",used:124006,window:1000000}
+transcriptVitals("codex",[{type:"turn_context",payload:{model:"gpt-6.2-sol",effort:"high"}},
+  {type:"event_msg",payload:{type:"token_count",info:{last_token_usage:{input_tokens:34432,output_tokens:240,total_tokens:34672},model_context_window:475000}}}])
+// → {contextPct:7,model:"gpt-6.2-sol",effort:"high",used:34672,window:475000}
+transcriptVitals("agy",[{type:"PLANNER_RESPONSE",model:"gemini-4-neon-high",input_tokens:1200,cache_read_tokens:30000,output_tokens:80}]) // → {contextPct:null,model:"gemini-4-neon",effort:"high",used:31200,window:null}
+// with windows {"gemini-4-neon":1000000} → contextPct 3
+merge({contextPct:40,model:null,effort:null},{contextPct:12,model:"claude-opus-5-5",effort:"medium"}) // → {contextPct:40,model:"claude-opus-5-5",effort:"medium",source:"label"}     merge(null,null).source // → null
+const p = publishable({t3:{contextPct:40,model:"opus",effort:null}},null,1000); // → {v:1,at:1000,by:{t3:{contextPct:40,model:"opus",effort:null,at:1000}}}
+publishable({t3:{contextPct:40,model:"opus",effort:null}},p,30000) // → null;  at 61000 → a new value (heartbeat);  with contextPct 41 at 2000 → a new value
+parseVitals({...p,v:2},2000) // → null    parseVitals(p,301000) // → {t3:{contextPct:40,model:"opus",effort:null,at:1000}}    parseVitals(p,301001) // → {}
+roleOf({v:1,by:{p1:{role:" reviewer "}}},"p1") // → "reviewer"    roleOf({v:2,by:{p1:{role:"x"}}},"p1") // → null
+```
+
+### Spend additions for agy (core/spend.js, core/pricing.js)
+
+Supersedes the `Entry.tool` and `Report.byTool` lines of "pricing.js and spend.js" above:
+
+```js
+export function agyModel(id): {model: string | null, effort: string | null}
+export function agyUsage(record): Entry | null
+// Entry.tool: "omp" | "claude" | "codex" | "agy";   Report.byTool: {omp, claude, codex, agy}
+```
+- `agyModel`: a trailing `-(minimal|low|medium|high|xhigh|max)` (case-insensitive) is the effort: `"gemini-4-neon-high"`
+  → `{model: "gemini-4-neon", effort: "high"}`, `"claude-opus-5-5-medium"` → `{model: "claude-opus-5-5", effort:
+  "medium"}`; no suffix → `{model: id, effort: null}`; a non-string or empty id → both null.
+- `agyUsage`: `{type: "PLANNER_RESPONSE"}` (an agy brain `transcript.jsonl` line) → `{tool: "agy", model:
+  agyModel(record.model).model, at: Date.parse(record.created_at) or null, tokens: {input: input_tokens, output:
+  output_tokens + thinking_tokens, cacheRead: cache_read_tokens, cacheWrite: cache_creation_tokens, cacheWrite1h: 0},
+  usd: null, key: String(step_index) when an integer, else null}`; a missing or non-finite token field counts 0. Any
+  other record → null. `input_tokens` excludes cached input (observed: `cache_read_tokens > input_tokens` in 2,389 of
+  2,588 records), so the fields are not overlapping.
+- `summarize` keeps its rules; `TOOLS` gains `agy`, so `byTool.agy` always exists (zero sums when none).
+- `core/pricing.js`: `RATES` gains no row. No local file prices Gemini 4 models (OMP's catalog lists none), so agy's
+  Gemini entries are unpriced (`usd: null`, listed in `unpriced`); Claude models used through agy price at the existing
+  Claude rows by the model `agyModel` gives. A row may only be added with a source line in `pricing.js`'s header.
+
+```js
+agyUsage({type:"PLANNER_RESPONSE",step_index:4,created_at:"2026-12-18T16:34:17Z",model:"gemini-4-neon-high",input_tokens:1200,cache_read_tokens:30000,output_tokens:80,thinking:"…"})
+// → {tool:"agy",model:"gemini-4-neon",at:Date.parse("2026-12-18T16:34:17Z"),tokens:{input:1200,output:80,cacheRead:30000,cacheWrite:0,cacheWrite1h:0},usd:null,key:"4"}
+price(thatEntry,{}).usd // → null;  summarize([price(thatEntry,{})],Date.parse("2026-12-18T20:00:00Z")).unpriced // → [{model:"gemini-4-neon",tokens:31280}]
+agyUsage({type:"USER_INPUT",created_at:"2026-12-18T16:34:17Z"}) // → null
+```
+
+### CLI: bin/scan.mjs `tasks`, `vitals`, `limits`, and agy in `usage`
+
+Same frame as `usage` and `sessions`: one optional JSON object argument, one JSON line on stdout, exit codes 0 / 2 (unknown
+subcommand or a non-object argument; the message lists every subcommand) / 1 (`{"error": …}`). Node built-ins only, plus
+`zstd -dc` for Codex `.jsonl.zst` rollouts and `lsof` for agy's presence lock. Roots (a `roots.<tool>` string replaces
+the default, null skips the tool):
+
+| Tool | Default root |
+|---|---|
+| omp | `~/.omp/agent/sessions` |
+| claude | `~/.claude/projects` |
+| codex | `~/.codex/sessions` |
+| agy | `~/.gemini/antigravity-cli/brain` |
+
+**`usage` with agy.** Files are `<agy root>/<conversation id>/.system_generated/logs/transcript.jsonl` only
+(`transcript_full.jsonl` repeats the same steps); lines containing `"PLANNER_RESPONSE"` go to `agyUsage`; a `key`
+(`step_index`) counts once per file (kept in the file's `keys`, as Claude's message ids). `USAGE_VERSION` 2 → 3. The
+output gains `byTool.agy`.
+
+**`tasks`.** `node scan.mjs tasks '{"agents":[Agent…],"cache":"/path","roots":{…}}'` with `Agent = {key: string, tool:
+"omp"|"claude"|"codex", session?: string|null, pid?: number|null, cwd?: string|null, started?: ms|null}` →
+`{version: 1, at, agents: {[key]: {tool, file: string|null, tasks: Task[]|null}}}`. Each `key` counts once (the
+first); an agent of another tool gets `file: null, tasks: null`. `<claude home>` below is the folder holding
+`roots.claude` (`~/.claude` by default), so a root given for tests brings its own `sessions/` and `tasks/`.
+- The session file, first rule that applies:
+  - omp: `session`, an absolute path of an existing `.jsonl` (the lazuli-tree record); else `pid` → OMP's tty
+    breadcrumb, as `tree` (`sessionOfPid`).
+  - claude: `session`, a UUID → `<claude root>/*/<session>.jsonl`; else `pid` → `<claude home>/sessions/<pid>.json` (a
+    regular file of at most 64 KiB) field `sessionId` (V9); else the cwd rule.
+  - codex: `session`, a UUID → in the day folders `<codex root>/YYYY/MM/DD/`, newest first,
+    `rollout-*-<session>.jsonl`, else `rollout-*-<session>.jsonl.zst` of the same folder; else the cwd rule.
+  - cwd rule, only when exactly one agent of that tool in the input has that `cwd` (two agents in one folder: `file:
+    null` for both; nothing is guessed): claude → the newest `.jsonl` not named `agent-*` in `<claude root>/<cwd with
+    every character other than an ASCII letter or digit made "-">/` (Claude Code's folder names, V9); codex → the newest
+    `rollout-*.jsonl` or `rollout-*.jsonl.zst` in the two newest day folders whose first record (the first whole line
+    within 2 MiB of a plain file, the first line through `zstd -dc` of a `.zst`; kept in the head cache below) is
+    `{type: "session_meta", payload: {cwd}}` with that `cwd`; in both, modified at or after `started` when given (V9).
+    Herdr exposes no agent or terminal start time, so neither collector passes `started`: the cwd rule runs without
+    that guard and may pick an older session file left in the folder (V9).
+- Claude: when the session id is known and `<claude home>/tasks/<session id>/*.json` exist (each a regular file of at
+  most 256 KiB, in name order), those files joined into one JSON array line go to `parseClaude([line])`; else the
+  transcript's matching lines.
+- Reading: only lines holding one of the tool's `NEEDLES`. omp and plain codex files are read from the cached byte
+  offset on (a new path, a smaller file or another inode reads from 0), and a read that finds no list keeps the cached
+  one; claude replays all its matching lines (cached plus appended); a codex `.jsonl.zst` is read whole through
+  `zstd -dc` when its inode, size or mtime changed, else its cached list stands (zstd missing, or bytes that are not
+  zstd data: `tasks: null`). A file that cannot be read → `tasks: null`.
+- Cache `~/.cache/lazuli/tasks-cache.json` (`cache` replaces the path) `{version: 1, files, heads}`; entries not asked
+  about for a day are dropped from both.
+  - `files[path]`: the read state above (offset, inode, size, mtime, the list or Claude's matching lines).
+  - `heads[path] = {ino, size, mtime, cwd, asked}`: a Codex rollout's first-record `session_meta.payload.cwd` (or null)
+    for the cwd rule, reused while the inode is the same and, for a `.jsonl.zst`, the size and mtime are the same, for
+    a `.jsonl`, the size has not shrunk; stored only when a line could be read.
+
+**`vitals`.** `node scan.mjs vitals '{"agents":[Agent…],"cache":"/path","roots":{…}}'`, `Agent.tool` also `"agy"`
+(`session` = its conversation id) → `{version: 1, at, agents: {[key]: {tool, file, contextPct, model, effort, used,
+window}}}`.
+- Files as `tasks`, plus agy: `session` (a UUID) → `<agy root>/<session>/.system_generated/logs/transcript.jsonl`;
+  else `pid` → `lsof -Fn -p <pid>` naming `<agy home>/presence/<uuid>.lock` (V8), `<agy home>` being the folder holding
+  `roots.agy` (`~/.gemini/antigravity-cli` by default; the path or its real path); else null (no cwd rule for agy).
+- A plain file: the whole lines of its last 256 KiB, parsed and passed to `transcriptVitals(tool, records)`; the last
+  2 MiB instead when those give no `used`, `model` or `effort`.
+- Earlier lines, when `model` or `effort` is still null, the file is over 2 MiB and the tool is omp, codex or claude:
+  the lines before the 2 MiB tail (cut at the first line start inside it) are searched backwards, newest first, at
+  most 64 MiB, reading only lines that hold one of the tool's needles: omp `thinking_level_change` and
+  `model_change`, codex `turn_context` (plain rollouts only), claude `api-request`. The newest record of each type,
+  cut to the fields `transcriptVitals` reads, goes before the tail's records, so the tail's records win.
+- A codex `.jsonl.zst`: the whole stream through `zstd -dc`; its last `turn_context` and its last `token_count` record
+  with an object `info` go to `transcriptVitals` in log order (zstd missing: all null).
+- Cache `~/.cache/lazuli/vitals-cache.json` (`cache` replaces the path) `{version: 1, earlier, heads}`; entries not
+  asked about for a day are dropped from both.
+  - `earlier[file] = {ino, tool, upTo, recs, asked}`: the earlier-lines search covered the file up to `upTo`, and
+    `recs` holds the newest record found of each type. The next search reads only `[max(upTo, cut − 64 MiB), cut)`,
+    and a record found there replaces the cached one of its type. Another inode or tool, or a cut before `upTo` (the
+    file shrank), starts the entry again.
+  - `heads`: the Codex rollout head cache, as `tasks` keeps it, in this file.
+
+**`limits`.** `node scan.mjs limits '{"now":ms,"tools":[…],"roots":{"codex":…,"claudeCache":…,"quotas":…}}'` →
+`{version: 1, at, limits: Limit[], sources: {codex, claude, quotas}}`, each source `"ok" | "absent" | "unreadable"`.
+- `tools` defaults to `TOOLS` (unknown names dropped). Defaults: codex `~/.codex/sessions`, claudeCache
+  `~/.claude/statusline/.usage-cache.json`, quotas `~/.local/state/herdr-usage/quotas`; null skips one. A skipped
+  source (its root null, or codex / claude not in `tools`) reports `"absent"`. The quota files are read whatever
+  `tools` holds (one file may name any tool); after `normalize(all, now)` the entries of tools not in `tools` are
+  dropped.
+- codex: the 3 newest `rollout-*.jsonl` or `rollout-*.jsonl.zst` files modified in the last 8 days (looked for in the
+  day folders of the last 9 days); a plain file's last 512 KiB, a `.zst` whole through `zstd -dc`; of each file the
+  last record per window, through `codexLimits`. `ok` when a file was read, `unreadable` when none of the chosen ones
+  could be (zstd missing, for one), `absent` with none to choose.
+- claude: the cache file (a regular file of at most 64 KiB) with its mtime through `claudeCacheLimits`; missing:
+  `absent`; too big, not a file or not JSON: `unreadable`.
+- quotas: at most 32 `*.json` files in name order, each a regular file (opened with `O_NOFOLLOW`) of at most 8 KiB,
+  through `quotaFileLimits(parsed, now)`; `ok` when the folder holds one, `absent` when it holds none or is missing.
+
+**Never opened or run by `tasks`, `vitals` or `limits`:** a file whose name (case-insensitive) contains `token`, is
+`auth.json` or `.credentials.json`, or ends `.key`: each checks the name before it reads (agy's
+`antigravity-oauth-token` and Claude Code's `sessions/*.key` among them); the keychain, `agy usage`, `codex app-server`,
+a network address. Remote agents (`<machine>/…` addresses) are never passed.
+
+### Collectors (sys/)
+
+Each is started by the `status` copy (`views/shell/services.js`: `start(cx)` after `sys/scan.js`, `stop()` on
+close) and does nothing under `checking()`. All four read only while the window shows: `windowShows()` (in
+`sys/machine-stats.js`, `canRead()`) = `window()` present and `visible !== false`; no window or a hidden one reads
+nothing. Values change only through `store.set` / `setShared`, never from `render()`.
+
+| Service | Timer | Also needs | Reads | Publishes |
+|---|---|---|---|---|
+| `sys/machine-stats.js` | `settings().stats.interval` s (re-armed when the setting changes); while the window is not the active one, each machine at most every `max(60 s, interval)` (`INACTIVE_MS`, `gapMs()`) | `features.machineStats`; for every exec a window that shows (`window()` present, `visible !== false`) and `blockShown("nav")` (`canRead()`); the window need not be active | per machine: `exec("uname", ["-s"], {on, timeout: 15000})` once → `osOf`, then `exec("sh", ["-c", scriptFor(os), "sh", …(no good read yet ? ["full"] : [])], {on, timeout: 15000})`; this computer unless `window().platform` is `"windows"`; other machines only with `stats.remote` and their layout `"ready"` | `KEY.stats` |
+| `sys/agent-tasks.js` | 5 s | the scan: `features.agentTasks` and `blockShown("nav")`; the seen upkeep: `window().active === true`, whatever the feature and the nav block | one `scan.mjs tasks` at a time (`timeout: 30000`) for the local agents whose `toolOf` is omp, claude or codex | `STORE.tasks`, `KEY.seen` |
+| `sys/vitals.js` | 15 s | — | labels of every agent's terminal each tick; one `scan.mjs vitals` at a time (`timeout: 30000`), only when a local omp, claude, codex or agy agent has no label context %, with the input rule below | `KEY.vitals` |
+| `sys/limits.js` | first read 10 s after start, then every 5 min (`USAGE_MS`), both with `maxAgeMs: 0`; `refresh(cx, {maxAgeMs = 60000})` when the Usage screen opens; one read at once when Usage or a source is turned on (`onSettingsChange`) | `features.usage` | `scan.mjs limits '{"tools": […]}'` (`timeout: 120000`) with `tools` = the enabled `usage.sources`; `labelLimit` for every agent's terminal, local and remote | `STORE.limits`, `KEY.limits` |
+
+- `sys/machine-stats.js`:
+  - Herdr can report `window().active === false` while the person works in the window from another macOS Space or
+    display, so reads do not wait for `active`: with active-only reads the row emptied and samples went stale after 3
+    minutes. While `active !== true`, a machine's next read waits until `max(INACTIVE_MS = 60000, interval)` after its
+    last read started; while active, the timer sets the pace.
+  - The script runs with `full` until a machine's first good read, which brings the CPU name, the disk kind and each
+    volume's kind; later reads leave them out and the service fills them back in (volumes matched by mount).
+  - A read that fails (exit ≠ 0, a throw, the timeout) keeps the last sample with `failed: true` (none: nothing), and
+    the next read waits until the failed read's start + `min(300000, interval × 2^fails)`. An OS not known is asked
+    again the next interval and publishes nothing.
+  - `at` is the time of the last good read, on a failed sample too, so a machine whose reads keep failing stops being
+    fresh 3 minutes after its last good read and its row goes away.
+  - A machine gone from `machines()`, not ready, or remote while `stats.remote` is off loses its sample at once, even
+    while reading is paused.
+  - `KEY.stats` is written when a machine came or went, `same()` is false for one, or `HEARTBEAT_MS` passed since the
+    last write when a read ends. With the feature off: no reads, `KEY.stats` set to null once.
+  - `start` keeps the fresh samples a previous run left in `KEY.stats` (a reload, a switch back to the layout); `stop`
+    cancels the timer and leaves `KEY.stats` as it is (samples go stale on their own); a read still running drops its
+    result.
+  - Exports `start`, `stop`, `sampleOf(machine | null, now = Date.now())` → the fresh sample or null (null too with the
+    feature off, or for a remote machine while `stats.remote` is off or its layout not ready; safe in render). Exec
+    count is 0 with no window, a hidden window, or the nav block hidden (`tests/stats-service.test.mjs`).
+- `sys/agent-tasks.js`: agents from `agents()` without `/` in the address; `session` for omp = the lazuli-tree record
+  `terminals()[…].records[SESSION_RECORD].msg` (`sys/scan.js` exports `SESSION_RECORD`), `pid` = `foreground.pid`,
+  `cwd` = `foreground.cwd ?? cwd`. `STORE.tasks` is set (`snapshot: false`) only when `by` changed (JSON compare); no
+  local agent of those tools gives `by: {}`; a failed scan changes nothing, and a scan that finishes after `stop()`
+  publishes nothing. With `features.agentTasks` false it is set once to `{v: 1, at, by: {}}`. Exports `start`, `stop`,
+  `tasksOf(address)` → `Task[] | null` (safe in render).
+  - Seen upkeep, every tick while the window shows and `active === true`, whatever the feature and the nav block:
+    `next = markSeen(shared(KEY.seen), fleet.current(), Date.now(), live)`, written when not null. `live` = the
+    addresses of `agents()` plus the entries of `lazuli.seen` on a machine (`<machine>/…`) that is not present and
+    ready in `machines()`, so a machine that is away keeps its agents' marks until it is back.
+- `sys/vitals.js`: per agent `merge(fromLabels(term.labels), transcript result or null)`, so a terminal label
+  `agent.context` wins over the transcript; `vitalsOf(address)` → Vitals or null (safe in render); after each tick
+  `publishable(by, last written, now)` and `setShared(KEY.vitals, value)` when not null (a change, or the 60 s
+  heartbeat). At start the last value is `parseVitals(shared(KEY.vitals), now)` rebuilt into a value (or null), so a
+  reload does not rewrite an unchanged value. Remote agents get label values only; a failed scan leaves the label
+  values, and a scan that finishes after `stop()` publishes nothing.
+  - Scan input: eligible agents are local (no `/` in the address) with `toolOf` omp, claude, codex or agy (`session`,
+    `pid`, `cwd` as for `sys/agent-tasks.js`). The scan runs only when an eligible agent has no label context %. Its
+    input is every such unlabeled agent, plus every labeled eligible agent with the same tool and the same non-empty
+    `cwd` as one of them, so the scanner's cwd rule sees every agent of that tool in the folder and picks nothing when
+    there are two. Only the unlabeled agents' scan results are used; the labeled ones' are dropped (labels win).
+- `sys/store.js` `onSettingsChange(fn)` → a function that unsubscribes. `publishSettings` calls every listener with
+  `(next, prev)`, both normalized, when the live settings changed (a write, or a load that differs). It runs in the
+  copy that changed them, with no `cx` to keep; a listener's error is logged and the others still run.
+- `sys/limits.js`:
+  - `start` warm-loads `STORE.limits` from its snapshot, subscribes with `onSettingsChange` (`stop` unsubscribes), and
+    sets `KEY.limits` to null when Usage is already off.
+  - A read with `features.usage` false sets `KEY.limits` to null once and reads nothing; otherwise it waits while the
+    window does not show, while a read runs (one started under 130 s ago), or while the last read is younger than
+    `maxAgeMs` with the same enabled tools.
+  - Settings changes, at once:
+    - Usage turned off → `KEY.limits` null, no read.
+    - A source turned off → its entries are dropped from `STORE.limits` (Codex or Claude's `sources` entry becomes
+      `"absent"`) and `KEY.limits` is republished, no read.
+    - Usage or a source turned on → one read with `maxAgeMs: 0`, under the window rule; with a read in flight, one
+      more read right after it.
+  - `STORE.limits` = `{v: 1, at, list: normalize(fileLimits + labelLimits, now), sources, error: string | null}`, set
+    when the list, the sources or the error changed. A read's results are filtered to the tools enabled when it
+    returns. A failed scan keeps the last list (entries of tools still on) with the fresh label limits and the last
+    `sources`, and sets `error`.
+  - After every read `setShared(KEY.limits, publishable(list, now))`. A timer or settings read that ends after
+    `stop()` is dropped; a view's `refresh()` still lands. Exports `start`, `stop`, `refresh`, `limits()` → the store
+    value or null (safe in render).
+- `sys/scan.js` exports `runScan(args, timeout)`, which these collectors use: `node scan.mjs <args>`, its JSON line
+  parsed, an error thrown with its message. `refreshUsage(cx, {maxAgeMs})` passes `roots.<tool>: null` for each tool
+  off in `usage.sources`; a change of that set reads at once whatever `maxAgeMs` says.
+
+### Views at contract level
+
+- **Agent Sidebar** (`views/sidebar.js`, `views/shell/spaces.js`, `views/shell/agent-list.js`). The spaces header's
+  title is a Spaces / Agents tab pair (`sortToggle`) that calls `setAgentSort`; the fold-all button shows with Spaces
+  only. `views/shell/agent-list.js` exports `agentSort()` (the shared value read as above), `setAgentSort(sort)` (one
+  of `AGENT_SORTS`; anything else changes nothing), `toggleAgentSort()`, the row parts both sorts share
+  (`tasksEnabled`, `contextBadge`, `taskParts`, `subRows`) and `class AgentList`, whose `build({k, preview, now})`
+  returns `{rows, order}` like the tree's. `"space"`: the tree. `"priority"`: `rank(fleet.rows(now), {seen:
+  shared(KEY.seen), snooze: shared(KEY.snooze), now})` under one header per non-empty section (`SECTIONS` order) with
+  its count; a click on a header folds that section until the view reloads, and its agents leave `order`. A row is the
+  tree's agent row plus its space's mark and name, the time since its state changed, an alarm-clock mark while
+  snoozed, and full ink while it is unseen in Needs you or Done. `setAgentOrder` keeps exactly one call site,
+  `views/sidebar.js` render, fed with the `order` of the sort shown (a preview copy does not call it).
+- **Tasks** under an agent row, in both sorts (`features.agentTasks`, `tasksOf`): the agent the person looks at
+  (`fleet.current`) and agents in `needs` show `windowed(tasks)` with its "N earlier" / "N more" lines; another agent
+  in `working` shows its current task (`summary(tasks).current`) on one line; every agent whose list is not shown whole
+  carries a `done/total` count, and a click on it unfolds the list (and folds it again) until the mod reloads. The tree
+  takes an agent's section from `sectionOf(row, {snooze, now})`. Each task is drawn by `drawnStatus(task.status,
+  agent.status)`; a click on one brings its agent in front. No list, or an empty one: nothing.
+- **Context %** on an agent row (`contextBadge`): `vitalsOf(address).contextPct` in the code font when not null,
+  `state.warning` from 80 and `state.error` from 95.
+- **Machine Stats** (`views/shell/machine-stats.js` `StatsRow`, `StatsSide`; `views/machine-card.js` `MachineCard`):
+  under each machine header with a fresh `sampleOf(machine)`, a row of CPU (`cpu`), GPU (`layout-grid`, only when
+  read), RAM (`memory-stick`) and disk (`hard-drive`): icon, figure in D2Coding, a 2 px bar colored by `level`
+  (`"disk"` marks for the disk), dim when `failed`; with a GPU the figures go in two pairs that wrap. Power (`flame`)
+  and temperature (`thermometer`) go on the header line when known (`StatsSide`). A click, Enter or Space on the row
+  opens the card in a gpui-base `Popover` (`views/shell/spaces.js` keeps which machine's card is open); a click outside
+  or Escape closes it. The card shows what the sample holds: CPU name, load, per-core boxes and clock, GPU, RAM and
+  swap, the disks, power and temperature, uptime and the read's age; a failed read's figures dim and it says so. The
+  folded rail draws neither.
+- **Usage** (`views/usage.js`, `VIEWS.usage`, center child `usage`; `views/usage/*.js`). Opened by ⌥⌘5, the palette
+  ("Agent usage"), Home's spend heading and limit bars, the status bar chip and a sidebar pin when there is one, each
+  through `views/usage/open.js`:
+  - `openUsage(cx)` = `showCenter("usage")`, then `refreshUsage(cx)`.
+  - `refreshUsage(cx, {force = false})` runs `scan.refreshUsage(cx, {maxAgeMs})` and `limits.refresh(cx, {maxAgeMs})`
+    with `maxAgeMs` 60000 (0 with `force`); nothing while Agent Usage is off, nor on a herdr-relay device (it draws the
+    Mac's saved values).
+  - No timer of its own; a copy that comes back with Usage in front reads once in `init`. Keys while it has the
+    keyboard: R reads again (`force`), T today, W this week.
+  - Range: Today | This week (this week first). The `usage` Report holds today, this week and its 7 days, and
+    `byTool`, `byModel` and `unpriced` for the week only, so the range changes the total (USD and tokens) and the day
+    chart's marking, and the by-tool and by-model lists are always this week's totals and say so. Tools off in
+    `usage.sources` are left out and named ("Not read: …").
+  - Limits: one card per tool with a bar per window (used, the projection to the reset, the even-pace mark), the
+    forecast in words, the reset time, the reading's age (dim when `stale`) and the pace chart of its most urgent
+    window. With none: the local sources (`STORE.limits` `sources` plus the `agent.quota` label), each found, not found
+    or unreadable; never a sign-in.
+  - Empty states: Agent Usage off and every source off (both with "Open settings", `openSettings()`), nothing used this
+    week or today, reading, a failed read (an earlier read stays, with the error above it).
+  - `views/usage/model.js` is pure (no herdr or gpui imports, `now` an argument; Node tests load it): `RANGES`,
+    `LEVELS`, `usageOn`, `sourceOn`, `toolsOn`, `toolsOff`, `dayText`, `limitView`, `limitViews`, `limitGroups`,
+    `moreUrgent`, `urgentViews`, `mostUrgent`, `paceLine`, `spendView`. `views/usage/parts.js` holds the pieces the
+    screen, Home and the chip share (`ToolMark`, `LimitBar`, `PaceChart`, `SpendChart`, `MiniLimit`, …); agy's mark is
+    Herdr's own `icons/antigravity.svg`, referenced at run time.
+- **Status bar chip** (`views/usage/chip.js`; `views/status.js` places it before the herdr-relay chip): `chipLimit(now)`
+  = `mostUrgent(limits(), settings(), now)`; `UsageChip({wide, preview, now})` → null when there is none, else the
+  tool's mark, the window's short name when `wide`, the used percent in the level's color (plus `triangle-alert` when
+  over or dry), dim when stale. Id `st-usage`, the status bar's item shape; it stops the mouse-down, so a press never
+  drags the window; a click opens Usage (not in a preview copy).
+- **Home** (`views/apps/home-strip.js`): the spend heading shows ⌥⌘5 and opens Usage; the tool row has agy (a tool with
+  tokens and no USD shows its tokens); under it the limit row, one `MiniLimit` per `urgentViews(limits(), settings(),
+  now)` entry, a click opening Usage; no row while Agent Usage is off or no limit is known. There is no sidebar usage
+  widget.
+- **Pane header role** (`views/pane-head.js`): `roleOf(shared(PEER_KEY.officeRoles), props().pane)` → one badge after
+  the program, before the pane's title: a kit `Badge`, or on a program-colored header a badge in the program's ink;
+  null → the header draws exactly what it drew before.
+- Catalog areas `agents`, `stats` and `usage` (en, ko) are new; `palette.cmd.go.usage`, `palette.cmd.agents.sort` and
+  the `shell` / `home` / `settings` keys the views use follow the existing key rules.
+
+### Cross-mod contract: lazuli-office
+
+lazuli-office lives in `/Users/lapis0875/Agent-Tools/herdr-lazuli-office` and plugs into the side panel as a Panel
+extension (`office`, icon `armchair`, ⌘6 → `lazuli.panel:office`). Neither mod imports the other's files; both
+`docs/CONTRACTS.md` carry this table, and lazuli's is the original (owner: lazuli L-T0).
+
+| Key | Owner | Shape | Rule |
+|---|---|---|---|
+| `lazuli.vitals` | lazuli (`sys/vitals.js`) | `{v: 1, at, by: {[address]: {contextPct: number\|null, model: string\|null, effort: string\|null, at}}}` | written when a value or the set of agents changes, and at least every 60 s while it has an entry (`HEARTBEAT_MS`, so live entries never age out); a reader ignores an entry with `now − at > 300000` |
+| `lazuli.limits` | lazuli (`sys/limits.js`) | `{v: 1, at, list: [{tool, window: "5h"\|"week"\|"month", usedPct, resetsAt, at}]}` | written after every read while Usage is on (10 s after start, every 5 minutes, when the Usage screen opens on data over a minute old, and when Usage or a source is turned on), and at once without a source that was turned off; null when Usage is turned off or starts off; an entry with `now − at ≥ 1800000` is stale (drawn dim) |
+| `lazuli-office.roles` | lazuli-office | `{v: 1, by: {[pane]: {role: string}}}` | written on edit; lazuli's `views/pane-head.js` shows one role badge (`roleOf`: the trimmed role, at most 40 Unicode code points) |
+| `lazuli.badge.office` | lazuli-office | `{count: number, tone: "warning"}` (the Panel extensions badge shape; `count` = agents that need you, 0 or absent = no badge) | written when the count changes; lazuli's rail draws it (`views/activity.js`). Not a number string: the rail ignores anything but an object with a number `count > 0` |
+
+- `address` is Herdr's terminal address (`agents()[].address`, `<machine>/<id>` for another machine); `pane` is
+  Herdr's pane id. `tool` is one of `claude codex agy omp`; `usedPct` 0..100; `resetsAt` ms or null; `at` ms.
+- Readers treat a different `v`, a missing key or a malformed shape as absent (lazuli: `parseVitals`, `parseLimits`,
+  `roleOf`; office: its `core/contract.js`), and work without the key.
+- Also shared by lazuli and read by the office as it is: `lazuli.language` (`"en" | "ko"`).
+- Also read by the office: `terminals()[].records`, the lazuli-tree OMP extension's live subagent records
+  (`mods/lazuli/omp/lazuli-tree.ts`; format in its header), which the office draws as interns at the parent's desk
+  (its `core/subagents.js`). Changing that record format changes the office too.
+- Also run by the office: `lazuli.tree:open:<root>:<id>` (`sys/scan.js` `command()` → `openTreeOn`), when an OMP
+  subagent intern is clicked: the call tree side panel on that node. Keep the command's form; record ids never hold
+  `:`.
+
+### Local data checked on this Mac (2026-12-21; field names and counts only, no content read out)
+
+| Tool | File | Facts used | Found |
+|---|---|---|---|
+| OMP 19.8 | `~/.omp/agent/sessions/<cwd slug>/<time>_<id>.jsonl` | assistant `message.usage {input, output, cacheRead, cacheWrite, totalTokens, cost, cttl}`, `message.contextSnapshot {promptTokens, nonMessageTokens, toolSchemaTokens, compactionEpoch}`, `model_change.model` (`provider/model`), `thinking_level_change.thinkingLevel`, todo tool results | yes |
+| Claude Code 2.1.311 | `~/.claude/projects/<cwd slug>/<session>.jsonl` | `assistant.message.usage {input_tokens, cache_read_input_tokens, cache_creation_input_tokens, output_tokens, …}`, `message.model`, `api-request.params.output_config.effort`; no context window recorded | yes; no TodoWrite/Task tools in the sampled file |
+| Claude Code | `~/.claude/sessions/<pid>.json`, `~/.claude/tasks/<id>/`, `~/.claude/statusline/.usage-cache.json` | — | not present (only a `.key` file in `sessions/`, not read) |
+| Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl[.zst]` | `turn_context.payload {model, effort}`, `token_count.info {total_token_usage, last_token_usage {input_tokens, cached_input_tokens, cache_write_input_tokens, output_tokens, reasoning_output_tokens, total_tokens}, model_context_window}`, `token_count.rate_limits {limit_id, limit_name, primary, secondary {used_percent, window_minutes, resets_at}, plan_type}` | yes (the newest is `.zst`) |
+| agy | `~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/transcript.jsonl` | `PLANNER_RESPONSE {step_index, created_at, model, input_tokens, cache_read_tokens, output_tokens, status}` in 2,588 records of 127 files, every one with token counts, none with `thinking_tokens` or `cache_creation_tokens`; models carry an effort suffix (`gemini-4-neon-high`, `claude-opus-5-5-medium`) | yes |
+| agy | `history.jsonl {display, timestamp, workspace, type, conversationId}`, `conversations/<id>.db` (SQLite), `presence/<id>.lock` (empty) | not used for tokens; no context window or limit anywhere local | — |
+| herdr-usage | `~/.local/state/herdr-usage/quotas/` | — | not present |
+
+### Unverified items
+
+| # | Item | Who checks |
+|---|---|---|
+| V7 | What Herdr reports as an agy agent's `app` / `program.key` (`toolOf` assumes `agy` or a name containing `antigravity`). | L-T6, with agy running in a pane |
+| V8 | A running agy holds `presence/<conversation id>.lock` open, so `lsof` names its conversation. No agy ran during the check. | L-T6 |
+| V9 | Claude Code writes `~/.claude/sessions/<pid>.json` with `sessionId` (powertools); the Claude and Codex cwd rules pick the right file. No live Claude session during the check. Herdr gives no agent start time, so the collectors pass no `started` and the cwd rule runs without its "modified at or after `started`" guard. | L-T6 |
+| V10 | Claude Code runs Claude models at the API catalog window (1M for `claude-opus-5-5`); a 200k session would read 5× low. | L-T6 against Claude Code's own `/context` |
+| V11 | Codex context % as `last_token_usage.total_tokens / model_context_window`; Codex's own meter subtracts a fixed baseline [INFERENCE], so lazuli may read a few points higher. | L-T6 |
+| V12 | Gemini 4 windows and prices: no local source, so agy Gemini context % is null unless labelled and its spend is unpriced. | — (add rows only with a source) |
+| V13 | Claude statusline cache and quota file shapes come from powertools 2b4ec19 (absent on this Mac). | L-T6 |
+| V14 | Codex `update_plan` and Claude `TodoWrite` / `TaskCreate` / `TaskUpdate` record shapes come from powertools (not in the sampled files). | L-T1 fixtures, L-T6 |
+| V15 | Quota-file `provider` names and their tool mapping. | L-T6 |

@@ -3,10 +3,11 @@
 [English](README.md)
 
 코딩 에이전트와 함께 일하기 위한 [Herdr 앱](https://herdr.dev) 레이아웃입니다. 에이전트와 그 풀 리퀘스트를 한 보드에
-모아 보여 주고, GitHub 인박스, 할 일 목록, 예약 루틴, 줄마다 댓글을 달아 에이전트에게 보내는 리뷰 패널,
-Markdown·HTML·PDF·그림을 미리 보는 파일 탭, 그리고 내가 고른 폴더에서 [Hermes Agent](https://hermes-agent.nousresearch.com)와
-대화하는 비서 화면을 갖췄습니다. 이 모두를 손으로 쓴 모드 하나, `lazuli`가 그립니다. Herdr, Node.js, GitHub CLI 말고는
-필요한 것이 없고, 비서에는 Hermes Agent가 더 필요합니다.
+모아 보여 주고, 나를 기다리는 순서로 에이전트와 그 작업 목록을 보여 주는 사이드바, 머신 상태, 에이전트 비용과 구독
+한도(이 Mac의 파일에서만 읽습니다), GitHub 인박스, 할 일 목록, 예약 루틴, 줄마다 댓글을 달아 에이전트에게 보내는 리뷰
+패널, Markdown·HTML·PDF·그림을 미리 보는 파일 탭, 그리고 내가 고른 폴더에서
+[Hermes Agent](https://hermes-agent.nousresearch.com)와 대화하는 비서 화면을 갖췄습니다. 이 모두를 손으로 쓴 모드 하나,
+`lazuli`가 그립니다. Herdr, Node.js, GitHub CLI 말고는 필요한 것이 없고, 비서에는 Hermes Agent가 더 필요합니다.
 
 ![lazuli](docs/mockups/overview/shots/overview-ko-dark.png)
 
@@ -22,7 +23,7 @@ lazuli는 [cockpit](https://github.com/quaresc/cockpit)에서 생성한 포크�
 
 ## 기능
 
-**가운데 화면** (⌥⌘0~⌥⌘4)
+**가운데 화면** (⌥⌘0~⌥⌘5)
 
 - **Home.** 지금 손봐야 할 일을 맨 위에 두고, 에이전트를 단계별 보드(내 차례, 작업 중, 준비됨, 완료)에 풀 리퀘스트와
   CI 상태와 함께 보여 줍니다. Inbox·To-do·Routines 요약, 이번 주 사용 금액, 최근 GitHub 이벤트, 세션 복원이 대기 중이거나
@@ -41,6 +42,12 @@ lazuli는 [cockpit](https://github.com/quaresc/cockpit)에서 생성한 포크�
   Markdown으로 흘러나오는 답, 카드로 보이는 도구 호출(파일 수정은 diff), 허가 카드, 중지, Enter로 진행 중인 답의 방향
   바꾸기, ⌥Enter나 ⌘Enter로 다음 메시지 대기열에 넣기가 있고, 오른쪽에는 폴더의 파일과 대화의 모델·컨텍스트·토큰·비용이
   나옵니다([비서](#비서)).
+- **에이전트 사용량** (⌥⌘5). 에이전트에 든 비용과, 구독 한도에 얼마나 가까운지를 이 Mac의 파일에서 읽어 보여 줍니다.
+  비용은 오늘이나 이번 주를 골라 달러와 토큰으로 보여 주고, 이번 주의 날짜별 막대와 누적 선, 도구별(OMP, Claude Code,
+  Codex, agy)·모델별 합계가 이어집니다. 가격을 모르는 토큰은 따로 표시합니다. 한도는 도구마다 5시간·주간·월간 창을
+  막대 하나로 그려 지금까지 쓴 양, 초기화까지의 예상, 균등 속도 표시를 보여 주고, 예측(이대로면 몇 %, 빠듯함, 몇 시에
+  바닥남, 모두 사용함)과 초기화 시각을 말로 적습니다. 온라인으로 조회하지 않고 로그인을 요구하지도 않습니다
+  ([실행하고 읽고 쓰는 것](#실행하고-읽고-쓰는-것)).
 
 **사이드 패널** (⌘1~⌘4). 오른쪽 끝의 액티비티 레일은 가운데에 어떤 화면이 있든 늘 보입니다.
 
@@ -66,6 +73,11 @@ lazuli는 [cockpit](https://github.com/quaresc/cockpit)에서 생성한 포크�
 기억합니다. 단축키 자체는 `keys.json`의 `layout:lazuli` 섹션에 키로 넣습니다. lazuli 설치 스크립트는 lazuli를 업데이트할
 때 이런 블록과, 다른 모드가 그 섹션에 넣은 키를 그대로 둡니다. 규칙은 [docs/CONTRACTS.md](docs/CONTRACTS.md)의
 "Panel extensions"에 있습니다.
+
+[lazuli-office](#크레딧)(별도 저장소 herdr-lazuli-office)가 이런 모드입니다. 에이전트들을 픽셀 사무실로 그리는 사이드
+패널 탭(⌘6)을 더합니다. lazuli는 에이전트마다의 컨텍스트 사용량과 구독 한도를 Herdr 공유 상태의 `lazuli.vitals`,
+`lazuli.limits`로 넘겨 주고, 사무실이 패널에 붙인 역할을 그 패널 머리에 배지로 보여 줍니다. 사무실이 없어도 lazuli는
+그대로입니다.
 
 **파일 탭.** 파일은 가운데의 Herdr 탭으로 열립니다. 한 번 누르면 스페이스마다 하나뿐인 미리보기 탭(탭 줄에서는 눈 모양,
 Herdr 탭 이름은 `◦`로 시작)으로 열리고, 다음 파일도 그 탭을 다시 씁니다. 두 번 누르거나 처음 수정하면 탭이 고정됩니다.
@@ -102,6 +114,20 @@ Herdr 탭 이름은 `◦`로 시작)으로 열리고, 다음 파일도 그 탭�
 - **스페이스 색상과 아이콘.** 스페이스마다 그 색의 타일이 붙고, 타일에는 고른 아이콘, 없으면 이름 앞의 이모지, 그것도
   없으면 첫 글자가 들어갑니다. 스페이스 우클릭 › "색상과 아이콘…" 또는 팔레트 명령 "스페이스: 색상과 아이콘"에서 여섯
   가지 색과 아이콘 36개 중에 고릅니다. 색은 Herdr 자체의 것을 쓰므로 Herdr 기본 레이아웃에서도 같은 색이 보입니다.
+- **에이전트 목록.** 사이드바 머리에서 스페이스(지금까지의 트리)와 에이전트를 오갈 수 있습니다. 에이전트 보기는 응답
+  필요(가장 오래 기다린 것부터), 완료, 작업 중, 대기의 네 구역으로 나눈 목록이고, 에이전트마다 스페이스가 붙습니다. 바뀐
+  뒤로 아직 보지 않은 에이전트는 진하게 그리고, 미뤄 둔 에이전트는 대기에서 기다립니다. 팔레트 명령 "에이전트: 정렬
+  바꾸기"로도 바꾸며, ⌘J는 화면에 보이는 순서를 따릅니다.
+- **작업과 컨텍스트.** 두 보기 모두 에이전트 행에 컨텍스트 사용량(statusline이 단 `agent.context` 라벨, 없으면 세션
+  파일에서 계산합니다. 80%부터 경고 색, 95%부터 오류 색)과 작업 목록(OMP의 todo 도구, Claude Code의 TodoWrite나 Tasks,
+  Codex의 plan)을 보여 줍니다. 앞에 있는 에이전트와 응답이 필요한 에이전트는 지금 단계 앞뒤를, 작업 중인 에이전트는 지금
+  단계 하나를, 나머지는 펼칠 수 있는 완료/전체 개수를 보여 줍니다.
+- **머신 상태.** 사이드바의 머신마다 CPU, GPU, 메모리, 디스크를 작은 막대와 함께 보여 주고, 전력과 온도는 머신 이름 옆에
+  붙습니다(macOS에서는 [macmon](https://github.com/vladkens/macmon)이 있을 때). 누르면 자세한 카드가 열립니다. 창과
+  사이드바가 보일 때 10·30·60초마다 읽습니다. 창이 활성이 아니면 1분에 한 번까지만, 창이 숨어 있으면 읽지 않습니다. 다른
+  머신은 설정에서 켰을 때만 읽습니다.
+- **상태 표시줄과 Home의 사용량.** 상태 표시줄에는 가장 급한 구독 한도(도구, 창, 예측 색의 퍼센트)가 나오고, Home의
+  사용량에는 agy와 도구마다 가장 급한 한도 막대가 더해집니다. 둘 다 누르면 에이전트 사용량 화면이 열립니다.
 - **세션 복원.** Herdr가 터미널에 새 셸을 줄 때(재부팅, 로그아웃, 크래시) 그 터미널에서 돌던 Claude Code, Codex, OMP
   세션을 되살립니다. lazuli가 처음 실행할 때의 플래그 그대로 도구의 재개 명령을 입력합니다. 복원이 대기 중이거나 실패한
   터미널은 Home에 나오고, ⌥⌘R로 다시 시도합니다.
@@ -137,7 +163,8 @@ Herdr 탭 이름은 `◦`로 시작)으로 열리고, 다음 파일도 그 탭�
 | Google Chrome, Chromium, Microsoft Edge, Brave(이 순서로 찾습니다) | HTML 탭은 CSS와 스크립트 없이 그린 화면과 "브라우저로 열기"만 보여 줍니다 |
 | Xcode 명령줄 도구(`xcode-select --install`), `swiftc`용 | PDF 렌더러를 빌드하지 못합니다. 그러면 Poppler의 `pdftocairo`(`brew install poppler`)로 그리는데 검색·링크·목차가 없고, Poppler도 없으면 "미리보기 앱으로 열기"만 남습니다 |
 | [`terminal-notifier`](https://github.com/julienXX/terminal-notifier)(`brew install terminal-notifier`) | macOS 알림 대신 창 안 토스트와 Dock 배지를 씁니다 |
-| `zstd`(`brew install zstd`) | 압축된 Codex 대화 기록(`.jsonl.zst`)을 사용 금액과 지난 세션에서 건너뜁니다 |
+| `zstd`(`brew install zstd`) | 압축된 Codex 대화 기록(`.jsonl.zst`)을 사용 금액, 지난 세션, 작업 목록, 컨텍스트 사용량, 한도에서 건너뜁니다 |
+| [`macmon`](https://github.com/vladkens/macmon)(`brew install macmon`) | Mac의 머신 상태에 온도와 전력이 나오지 않습니다 |
 | OMP 확장 `lazuli-tree.ts`(설치 4단계) | 호출 트리가 OMP 자체 파일로 세션을 찾고, 상태에 추정 표시를 붙입니다 |
 | [Hermes Agent](https://hermes-agent.nousresearch.com)(`hermes`), 0.17.0으로 테스트 | 비서 화면은 설치 방법만 보여 줍니다 |
 
@@ -338,6 +365,7 @@ rm -f ~/.omp/agent/extensions/lstack-herdr-tree.ts
 | ⌥⌘2 `cmd-alt-2` | `lazuli.go:todo` | 가운데에 To-do |
 | ⌥⌘3 `cmd-alt-3` | `lazuli.go:routines` | 가운데에 Routines |
 | ⌥⌘4 `cmd-alt-4` | `lazuli.go:assistant` | 가운데에 비서 |
+| ⌥⌘5 `cmd-alt-5` | `lazuli.go:usage` | 가운데에 에이전트 사용량 |
 | ⌥⌘A `cmd-alt-a` | `lazuli.agent-view` | 작업 화면을 패널 보기와 포커스한 에이전트 보기 사이에서 전환 |
 | ⌥⌘B `cmd-alt-b` | `lazuli.panel` | 사이드 패널 보이기·숨기기 |
 | ⌘1 `cmd-1` | `lazuli.panel:review` | 사이드 패널 Review 탭 |
@@ -355,8 +383,10 @@ rm -f ~/.omp/agent/extensions/lstack-herdr-tree.ts
 | ⌘G `cmd-g` | `lazuli.pr` | 포커스한 에이전트의 풀 리퀘스트 열기 |
 | ⌘L `cmd-l` | `lazuli.ticket` | 포커스한 에이전트의 티켓 열기: PR 본문의 첫 트래커 링크, 없으면 브랜치 이름의 `KEY-123` |
 
-lazuli 레이아웃이 보이는 동안 ⌘1~⌘4는 Herdr의 탭 선택 키를 대신합니다. ⌘5~⌘9는 그대로 탭을 선택합니다. 비서가 없던
-lazuli에서 업데이트한다면 비서 화면과 ⌥⌘4를 위해 설치 스크립트를 다시 실행합니다([업데이트](#업데이트)).
+lazuli 레이아웃이 보이는 동안 ⌘1~⌘4는 Herdr의 탭 선택 키를 대신합니다. ⌘5~⌘9는 그대로 탭을 선택합니다. 팔레트 명령
+"에이전트: 정렬 바꾸기"(`lazuli.agents.sort`)는 사이드바를 스페이스와 에이전트 보기 사이에서 바꾸며, 단축키는 없습니다.
+비서나 에이전트 사용량이 없던 lazuli에서 업데이트한다면 그 화면들과 ⌥⌘4, ⌥⌘5를 위해 설치 스크립트를 다시 실행합니다
+([업데이트](#업데이트)).
 
 ## 설정
 
@@ -372,10 +402,16 @@ lazuli 설정 화면(사이드바 아래 → 설정, 또는 팔레트)은 Herdr 
 | `gh.org` | `[]` | 이 GitHub 조직의 풀 리퀘스트만 봅니다. 비우면 전부 |
 | `gh.pollSec` | `120` | 창이 활성일 때 GitHub를 새로 읽는 간격(초, 30 이상). 뒤에 있을 때는 600초 |
 | `routines.maxParallel` | `3` | 동시에 실행하는 루틴 수 |
-| `pins` | `["inbox", "todo", "routines", "assistant"]` | 사이드바에 고정한 앱과 그 순서. 비서가 생기기 전의 설정에는 `"assistant"`가 한 번 붙습니다 |
+| `pins` | `["inbox", "todo", "routines", "assistant"]` | 사이드바에 고정한 앱과 그 순서. `"usage"`(에이전트 사용량)도 고정할 수 있습니다. 비서가 생기기 전의 설정에는 `"assistant"`가 한 번 붙습니다 |
 | `pdf.zoom` | `"fit"` | PDF를 열 때의 확대: `"fit"`, `50`, `75`, `100`, `125`, `150`, `200` |
 | `editor` | `"code"` | "편집기에서 열기"에 쓰는 외부 편집기 명령(`code`, `cursor`, `zed` 등). 원격 폴더는 `--folder-uri vscode-remote://ssh-remote+<host><path>`로 엽니다 |
 | `assistant.folder` | `null` | 비서가 일하는 이 Mac의 폴더. 정하지 않았으면 화면이 폴더를 고르라고 합니다. 폴더 선택 창이 `/private` 아래로 알려 주는 폴더(`/tmp/x`를 `/private/tmp/x`로)는 짧은 형태로 저장합니다 |
+| `features.agentTasks` | `true` | 사이드바의 에이전트 아래 작업 목록. 사이드바가 보일 때 5초마다 읽습니다 |
+| `features.machineStats` | `true` | 사이드바의 머신마다 보여 주는 머신 상태 |
+| `stats.interval` | `10` | 머신 상태를 읽는 간격(초): `10`, `30`, `60` |
+| `stats.remote` | `false` | 연결된 다른 머신(레이아웃이 준비된 곳)도 읽습니다. 그 머신에서 읽기 전용 상태 스크립트를 실행합니다. 끄면 이 Mac만 읽습니다 |
+| `features.usage` | `true` | 에이전트 사용량: 화면의 비용과 한도, 상태 표시줄 칩, Home의 한도 막대(Home의 사용 금액은 그대로) |
+| `usage.sources` | 모든 도구 `true` | `omp`, `claude`, `codex`, `agy`: 비용과 한도를 읽을 도구 |
 
 ## 비서
 
@@ -435,9 +471,14 @@ Review의 `gh`, 세션 찾기)이 그 머신에서 실행됩니다.
   `ls-files`(빠르게 열기). 쓰기는 `worktree: true`인 루틴에서만 합니다. 실행 전에
   `git worktree add -q -b auto/<slug>-<id>`, 실행 뒤나 Routines에서 남은 worktree를 지울 때 `git worktree remove`(강제하지
   않음)와 `git branch -d`, 브랜치에 자기 커밋이 없으면 `-D`.
-- `node`: `bin/scan.mjs`(호출 트리, 대화 기록, 사용 금액, 지난 세션), `bin/run-agent.mjs`(헤드리스 실행, `hc run --bg`로
-  분리해 시작), `bin/html-view.mjs`(파일 탭에 나눠 붙인 터미널 패널의 HTML 뷰어). `hc run`에 넘길 node 경로는
-  `/usr/bin/which node`로 찾습니다.
+- `node`: `bin/scan.mjs`(호출 트리, 대화 기록, 사용 금액, 지난 세션, 에이전트의 작업 목록·컨텍스트 사용량·한도),
+  `bin/run-agent.mjs`(헤드리스 실행, `hc run --bg`로 분리해 시작), `bin/html-view.mjs`(파일 탭에 나눠 붙인 터미널 패널의
+  HTML 뷰어). `hc run`에 넘길 node 경로는 `/usr/bin/which node`로 찾습니다.
+- 머신 상태(이 Mac, 그리고 `stats.remote`를 켰을 때만 다른 머신): 처음 한 번 `uname -s`, 그다음 읽을 때마다
+  `sh -c <script>`. macOS에서는 스크립트가 `sysctl`, `date`, `mount`, `df`, `awk`를, 처음 읽을 때 `diskutil`을 실행하고,
+  `macmon`이 있으면 `macmon pipe -s 1`을, 없으면 `iostat`, `ioreg`, `sed`, `head`, `vm_stat`을 실행합니다. Linux에서는
+  `cat`과 `awk`로 `/proc`과 `/sys`를 읽고 `df`, `sleep 1`, `grep`, `readlink`, `basename`을, `nvidia-smi`가 있으면 그것도
+  실행합니다. 아무것도 바꾸지 않습니다.
 - 헤드리스 실행에는 내 에이전트 명령(`agent.command`, 기본 `omp`)을, 셸 루틴에는 `/bin/sh -c <script>`를 쓰고, 둘 다
   `run-agent.mjs` 아래에서 돕니다. Herdr를 통해 새 탭에서 여는 것: 내 에이전트 명령("새 에이전트로 시작"), 지난 세션의
   재개·포크 명령(팔레트, 요약).
@@ -466,7 +507,8 @@ Review의 `gh`, 세션 찾기)이 그 머신에서 실행됩니다.
   `mkdir`, `dirname`, `mv`를 쓰는 `/bin/sh -c`(실행 파일 쓰기), `mkdir -p`, `test -d`, `rm -rf`(실행 파일),
   `find ~/.cache/lazuli/runs … -mtime +7 -exec rm -rf`(7일 넘은 헤드리스 실행), 그리고 마이그레이션에서 한 번
   `rm -rf ~/.cache/lstack-herdr`.
-- Node 스크립트가 띄우는 것: `scan.mjs`는 `ps -o tty= -p <pid>`, `ps -t <tty> -o comm=`, `zstd -dc`를 실행합니다.
+- Node 스크립트가 띄우는 것: `scan.mjs`는 `ps -o tty= -p <pid>`, `ps -t <tty> -o comm=`, `zstd -dc`, 그리고 실행 중인
+  agy에 `lsof -Fn -p <pid>`를 실행합니다(agy가 열어 둔 `presence/<id>.lock`의 이름만 씁니다).
   `run-agent.mjs`는 실행할 명령을 자기 프로세스 그룹에서 돌리며 `PATH`에 `/opt/homebrew/bin`, `/usr/local/bin`,
   `~/.local/bin`, `~/.claude/local`을 더합니다. `html-view.mjs`는 `hc label`, `git rev-parse --show-toplevel`,
   `open <url>`, `pbpaste`, `pbcopy`를 실행하고 node로 `chrome-broker.mjs`를 띄웁니다. 브로커는 브라우저
@@ -489,8 +531,16 @@ Review의 `gh`, 세션 찾기)이 그 머신에서 실행됩니다.
 **읽는 것** (자기 폴더 밖)
 
 - `~/.omp/agent/sessions/`, `~/.omp/agent/terminal-sessions/<tty>`, `~/.claude/projects/`, `~/.claude/sessions/<pid>.json`,
-  `~/.codex/sessions/`: 호출 트리, 대화 기록, 사용 금액, 지난 세션, 세션 복원에 씁니다. 실행 중인 Codex나 확장 없이 도는
-  OMP에서는 열어 둔 세션 파일의 이름만 읽습니다.
+  `~/.codex/sessions/`: 호출 트리, 대화 기록, 사용 금액, 지난 세션, 세션 복원, 에이전트의 작업 목록과 컨텍스트 사용량에
+  씁니다. 실행 중인 Codex나 확장 없이 도는 OMP에서는 열어 둔 세션 파일의 이름만 읽습니다.
+- 에이전트와 에이전트 사용량: `~/.claude/tasks/<session>/*.json`(Claude Code의 작업),
+  `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`(agy의 단계), 그리고 있을 때만
+  `~/.claude/statusline/.usage-cache.json`(Claude Code statusline 스크립트의 캐시)과
+  `~/.local/state/herdr-usage/quotas/*.json`. Codex의 한도는 Codex 세션 파일에서 읽습니다. 터미널 라벨(`agent.context`,
+  `agent.model`, `agent.effort`, `agent.quota`, 또는 같은 이름의 `claude.`·`agy.` 라벨, 한도에는 `codex.quota`나
+  `omp.quota`)은 Herdr가 넘겨 줍니다. 이름에 `token`이 들어간 파일, `auth.json`, `.credentials.json`, `.key` 파일(agy의
+  `antigravity-oauth-token`, Claude Code의 `sessions/*.key`)과 키체인은 열지 않고, `agy usage`와 `codex app-server`는
+  실행하지 않으며, 온라인으로 조회하는 것도 없습니다.
 - 내가 연 파일과 폴더, Files 패널의 폴더, 스페이스와 에이전트의 저장소.
 - 마이그레이션에서 한 번: `~/.config/cockpit/todo.md`, `~/.config/cockpit/routines/*.md`,
   `~/.config/cockpit/config.json`의 `.spaces` 값, `~/.cache/cockpit/queue.json`.
@@ -507,13 +557,16 @@ Review의 `gh`, 세션 찾기)이 그 머신에서 실행됩니다.
   시작과 herdr-relay에 쓰는 저장소별 스냅숏), `drafts/`(저장하지 않은 수정), `cache/img/`(미리보기용 그림, 하나에 20 MB,
   모두 합쳐 200 MB까지), `cache/pdf/`(그린 페이지, 300 MB까지), `cache/walkthrough/`(끝난 워크스루), `tmp/`(제자리로 옮기기 전의 텍스트 파일),
   `relay.json`(상태 표시줄에서 herdr-relay 자동 시작을 끄기 전에 저장하는 실행기 경로와 `PATH`).
-- `~/.cache/lazuli/`: `scan-cache.json`, `run-cache.json`, `usage-cache.json`, `sessions-index.json`(대화 기록 리더의
-  캐시), `recaps/`, `routines/<slug>/<id>.*`와 `runs/<id>.*`(실행 파일: 명령, pid, 출력, 종료 상태), `bin/pdfd-<hash>`,
-  `pdfd-<home>.json`(Herdr 앱 홈마다 하나), `chrome.json`(둘 다 0600), `broker.lock`, `chrome-profile/`, `chrome.log`, `broker.log`,
-  `assistant/<home8>/<profile>.json`과 `<profile>.log`(비서 브리지: 폴더 0700, 파일 0600, 로그는 5 MiB에서 교체).
+- `~/.cache/lazuli/`: `scan-cache.json`, `run-cache.json`, `usage-cache.json`, `sessions-index.json`, `tasks-cache.json`,
+  `vitals-cache.json`(대화 기록 리더의 캐시), `recaps/`, `routines/<slug>/<id>.*`와 `runs/<id>.*`(실행 파일: 명령, pid,
+  출력, 종료 상태), `bin/pdfd-<hash>`, `pdfd-<home>.json`(Herdr 앱 홈마다 하나), `chrome.json`(둘 다 0600), `broker.lock`,
+  `chrome-profile/`, `chrome.log`, `broker.log`, `assistant/<home8>/<profile>.json`과 `<profile>.log`(비서 브리지: 폴더
+  0700, 파일 0600, 로그는 5 MiB에서 교체).
 - `~/.herdr/worktrees/<repo>/auto/<slug>-<id>`: 루틴의 worktree. 실행이 아무것도 남기지 않았으면 실행 뒤에 지웁니다.
 - Herdr 공유 상태(`shared.json`): `lazuli.*` 키. 열린 파일 탭 목록, 비서에서 고른 대화·접은 묶음(`lazuli.assistant.ui`),
-  스페이스별 아이콘(`lazuli.space.icons`)과 사이드 패널(`lazuli.panels`)이 여기 있습니다. 스페이스 색은 Herdr 자체 키인
+  스페이스별 아이콘(`lazuli.space.icons`)과 사이드 패널(`lazuli.panels`), 사이드바 보기 방식(`lazuli.agents.sort`),
+  에이전트를 마지막으로 본 시각(`lazuli.seen`), 마지막 머신 상태(`lazuli.stats`), lazuli-office에 넘기는 에이전트별
+  컨텍스트 사용량과 한도(`lazuli.vitals`, `lazuli.limits`)가 여기 있습니다. 스페이스 색은 Herdr 자체 키인
   `space.colors`에 쓰며, Herdr 기본 레이아웃과 일부러 함께 씁니다.
 - 터미널 라벨: `lazuli.resume`(복원할 내용), `lazuli.run`, `lazuli.sidecar`, `lazuli.view`, `lazuli.assistant`(브리지의
   프로필).
@@ -591,8 +644,18 @@ macOS와 Tailscale만 지원하며, [Deno](https://deno.com) 2.9 이상이 필�
 - **루틴은 Herdr가 켜져 있을 때만 돕니다.** 다시 시작했을 때 놓친 실행이 있으면, 마지막으로 놓친 시각이 `catch-up`
   범위(기본 12시간) 안일 때 한 번 실행하고, 그보다 늦으면 실행 대신 "놓침" 기록을 남깁니다. 이벤트 트리거는 GitHub
   것뿐입니다: `review`, `approved`, `changes`, `opened`, `merged`, `ci-failed`, `ci-passed`, `any`.
-- **사용 금액.** OMP는 달러를 기록합니다. Claude Code와 Codex는 토큰만 기록하므로 손으로 고치는 `core/pricing.js`의 가격표로
-  계산합니다. 표에 없는 모델은 가격 없음 표시와 함께 토큰으로 보여 주고, 긴 컨텍스트 할증은 계산하지 않습니다.
+- **사용 금액.** OMP는 달러를 기록합니다. Claude Code, Codex, agy는 토큰만 기록하므로 손으로 고치는 `core/pricing.js`의
+  가격표로 계산합니다. 표에 없는 모델은 가격 없음 표시와 함께 토큰으로 보여 주고(agy의 Gemini 모델은 가격을 알려 주는
+  로컬 파일이 없어 여기에 해당합니다), 긴 컨텍스트 할증은 계산하지 않습니다.
+- **에이전트 사용량의 한도**는 로컬 파일에 있는 것만 보여 줍니다. Codex 세션 파일, Claude Code statusline 스크립트의
+  캐시, herdr-usage의 쿼터 파일, `agent.quota` 라벨입니다. 이것들이 없으면 그 도구의 한도는 비어 있고, lazuli가 서비스에
+  묻는 일은 없습니다. 30분이 지난 값은 흐리게 보입니다.
+- **에이전트 목록.** 작업 목록은 OMP, Claude Code, Codex에서만 읽고(agy는 아님), 이 Mac의 에이전트만 대상입니다.
+  컨텍스트 사용량에는 모델의 컨텍스트 창 크기가 필요한데, lazuli의 표(OMP 모델 목록에서 가져옴)나 Codex의 세션 파일에서
+  얻습니다. Gemini 모델은 표에 없어서, agy의 Gemini 세션은 statusline이 `agent.context`를 달 때만 보입니다. Codex의
+  수치는 Codex 자체 표시보다 몇 포인트 높게 나올 수 있습니다.
+- **머신 상태**는 macOS와 Linux 머신만 읽고 Windows는 읽지 않습니다. Mac의 온도와 전력에는 `macmon`이 필요하고, Linux의
+  CPU 전력은 계정이 RAPL 카운터를 읽을 수 있을 때만 나옵니다.
 - **호출 트리는 OMP만 읽습니다.** Claude Code와 Codex의 하위 에이전트는 나오지 않습니다. OMP 확장이 없으면 상태를 대화
   기록에서 추정하고 그렇게 표시합니다. Herdr는 터미널마다 기록을 255개까지 두므로, 확장은 하위 에이전트 보고 64개마다 세션
   기록을 다시 보냅니다.
@@ -658,6 +721,9 @@ lazuli의 구조와 작업 방법(구조, 테스트, 화면 미리보기, 문구
   lazuli로 옮겨 왔습니다. lazuli의 전신인 lstack-herdr도 cockpit 위에 만들었습니다.
 - Devrim Mazlum의 [herdr-walkthrough](https://github.com/dmazlum/herdr-walkthrough): cockpit의 워크스루를 거쳐 들어왔습니다.
 - [Herdr 앱](https://herdr.dev): Files 패널 트리의 출처인 `files` 모드와 사이드바 글리프.
+- Stefano Ginella의 [herdr-powertools](https://github.com/stefanoginella/herdr-powertools): 머신 상태 스크립트를 복사해
+  고쳐 썼고, 에이전트 목록, 작업 목록, 머신 상태 카드, 사용량 한도는 그 모드들을 따라 lazuli에 맞게 다시 만들었습니다.
+- lazuli-office(herdr-lazuli-office): 에이전트를 사이드 패널의 픽셀 사무실로 그리는 선택 동반 모드.
 - [Lucide](https://github.com/lucide-icons/lucide)와 Feather: 아이콘.
 - [marked](https://github.com/markedjs/marked): Markdown 파서.
 - 길형진의 [Pretendard](https://github.com/orioncactus/pretendard): UI 글꼴.
