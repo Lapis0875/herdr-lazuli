@@ -40,6 +40,7 @@ export default {
   "palette.cmd.pr": "이 브랜치의 PR",
   "palette.cmd.ticket": "이 브랜치의 티켓",
   "palette.cmd.space-mark": "스페이스: 색상과 아이콘",
+  "palette.cmd.agents.sort": "에이전트: 정렬 바꾸기",
 
   "palette.herdr.tab-new": "새 탭",
   "palette.herdr.tab-rename": "탭 이름 바꾸기",
@@ -81,5 +82,5 @@ export default {
   "palette.hint.close": "닫기",
   "palette.alt.fork": "포크",
   "palette.cmd.settings": "lazuli 설정",
-  "palette.cmd.settingsHint": "언어, 에이전트, GitHub, 고정 앱, 알림",
+  "palette.cmd.settingsHint": "언어, 에이전트, GitHub, 고정 앱, 사이드바, 사용량, 알림",
 };

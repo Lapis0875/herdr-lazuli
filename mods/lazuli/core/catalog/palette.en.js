@@ -40,6 +40,7 @@ export default {
   "palette.cmd.pr": "This branch's PR",
   "palette.cmd.ticket": "This branch's ticket",
   "palette.cmd.space-mark": "Space: Color and icon",
+  "palette.cmd.agents.sort": "Agents: Sort",
 
   "palette.herdr.tab-new": "New tab",
   "palette.herdr.tab-rename": "Rename tab",
@@ -81,5 +82,5 @@ export default {
   "palette.hint.close": "close",
   "palette.alt.fork": "fork",
   "palette.cmd.settings": "lazuli settings",
-  "palette.cmd.settingsHint": "Language, agent, GitHub, pinned apps, notifications",
+  "palette.cmd.settingsHint": "Language, agent, GitHub, pinned apps, sidebar, usage, notifications",
 };

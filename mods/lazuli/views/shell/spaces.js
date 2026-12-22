@@ -4,25 +4,33 @@
 // and what stands out (응답 필요, how long it has worked, 저장 안 됨, the PR), the agents of a tab that runs several,
 // and the sub-agents an agent started. Spaces reorder by drag within their machine, rename on double click, and open
 // their menu on right click; tabs and agents open theirs.
+// Under a machine header with a fresh sample, its stats row and card (views/shell/machine-stats.js); under an agent's
+// row, its tasks, and on the row its context % (views/shell/agent-list.js, shared with the priority list).
 // Reference: lstack-herdr-cockpit's `sidebar.js` (removed; git history ee5201a) spaceRows/termRows/subRows.
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, exec, machines, panes, run, setShared, shared, spaces, terminals } from "herdr";
-import { MOD, NODE } from "../../sys/state.js";
+import { KEY, MOD, NODE } from "../../sys/state.js";
 import { markOf } from "../../sys/space-marks.js";
 import { activeChild, showCenter } from "../../sys/bus.js";
 import * as fleet from "../../sys/fleet.js";
 import { registry, isDirty } from "../../sys/filetabs.js";
+import { sampleOf } from "../../sys/machine-stats.js";
+import { sectionOf } from "../../core/attention.js";
 import { t } from "../../core/i18n.js";
-import { Icon, ProgramIcon, Row, StatusDot, Text, withTooltip } from "../../ui/kit.js";
+import { Icon, ProgramIcon, Row, StatusDot, withTooltip } from "../../ui/kit.js";
 import { openMenu } from "./actions.js";
 import { agentItems, spaceItems, tabItems } from "./menus.js";
 import { agentName, dur, plainTabName } from "./format.js";
+import { contextBadge, subRows, taskParts, tasksEnabled } from "./agent-list.js";
+import { StatsRow, StatsSide } from "./machine-stats.js";
 import { SpaceMark } from "../../ui/space-mark.js";
 
 const FOLD_KEY = "lazuli.sidebar.folded";
-const SUBS_SHOWN = 4;
+const NO_TASKS = Object.freeze({ trailing: [], rows: [] });
+/** A machine as the sidebar names it: "이 Mac" for this computer (null), else its name. */
+const machineLabel = (name) => (name === null ? t("shell.sidebar.thisMac") : String(name || t("shell.sidebar.thisMac")));
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const num = (v) => typeof v === "number" && Number.isFinite(v);
 const stop = (_e, cx) => cx.stop_propagation();
@@ -62,6 +70,8 @@ export class SpaceTree {
   constructor() {
     this.repos = new Map();
     this.drag = null;
+    // The machine whose stats card shows ("" this computer), or null.
+    this.card = null;
   }
 
   /** The space's checkout: `{common, linked}` for a git folder (asked of git once per folder), else null. */
@@ -100,11 +110,14 @@ export class SpaceTree {
     const ps = panes() ?? [];
     const ags = agents() ?? [];
     const terms = terminals() ?? [];
-    const rowsByAddress = new Map(fleet.rows(now).map((r) => [r.address, r]));
+    const fleetRows = fleet.rows(now);
+    const rowsByAddress = new Map(fleetRows.map((r) => [r.address, r]));
     const files = new Map();
     for (const [fid, e] of Object.entries(registry())) if (isObj(e) && typeof e.file === "string" && e.tab) files.set(e.tab, { fid, e });
     const folded = this.folded();
     const center = activeChild(NODE.center);
+    // For the agents' tasks: who the person looks at, the snoozes (core/attention.js sections), whether tasks are on.
+    const agentCx = { lookAt: fleet.current(fleetRows)?.address ?? null, snooze: shared(KEY.snooze), tasksOn: tasksEnabled() };
     const order = [];
     const out = [];
 
@@ -115,7 +128,10 @@ export class SpaceTree {
 
     for (const machine of names) {
       const mine = sp.filter((s) => (s.machine ?? null) === machine);
-      out.push(this.machineRow(k, machine, stateOf(machine), out.length > 0));
+      // Null with features.machineStats off, for a remote machine not read, and for a sample 3 minutes old.
+      const sample = sampleOf(machine, now);
+      out.push(this.machineRow(k, machine, stateOf(machine), out.length > 0, sample));
+      if (sample) out.push(this.statsRow(k, machine, sample, now));
       const info = mine.map((s) => ({ s, place: placeOf(s, ps), repo: machine ? null : this.repoOf(placeOf(s, ps), cx, preview) }));
       const mains = new Set(info.filter((r) => r.repo && !r.repo.linked).map((r) => r.repo.common));
       const nested = (r) => Boolean(r.repo?.linked && mains.has(r.repo.common));
@@ -131,16 +147,17 @@ export class SpaceTree {
         if (isFolded) continue;
         for (const tab of r.s.tabs ?? []) {
           if (tab.settled && !tab.active) continue;
-          out.push(...this.tabRows(k, { s: r.s, tab, tree: r.tree, ps, ags, terms, rowsByAddress, files, center, now, order }));
+          out.push(...this.tabRows(k, { s: r.s, tab, tree: r.tree, ps, ags, terms, rowsByAddress, files, center, now, order, ...agentCx }));
         }
       }
     }
     return { rows: out, order };
   }
 
-  machineRow(k, name, state, spaced) {
-    const label = name === null ? t("shell.sidebar.thisMac") : String(name || t("shell.sidebar.thisMac"));
+  machineRow(k, name, state, spaced, sample = null) {
+    const label = machineLabel(name);
     const note = state === "loading" ? t("shell.sidebar.machineLoading") : state === "unavailable" ? t("shell.sidebar.machineOffline") : "";
+    const side = StatsSide(k, sample);
     return h_flex()
       .id(`machine-${name ?? "local"}`)
       .flex_none()
@@ -156,7 +173,23 @@ export class SpaceTree {
       .child(div().flex_shrink(1).min_w(0).truncate().child(label))
       .when(Boolean(note), (e) => e.child(div().flex_none().text_color(state === "unavailable" ? k.state.warning : k.text.tertiary).child(note)))
       .child(div().flex_1())
+      .when(Boolean(side), (e) => e.child(side))
       .when(state === "ready", (e) => e.child(mini(k, `machine-new-${name ?? "local"}`, "plus", t("shell.sidebar.newSpaceOn", { machine: label }), () => !this.preview && run("space.new", name ? { machine: name } : { machine: "" }))));
+  }
+
+  /** The machine's stats row; its card shows while `this.card` names the machine ("" this computer). */
+  statsRow(k, name, sample, now) {
+    const key = name ?? "";
+    return StatsRow(k, sample, {
+      id: name === null ? "local" : `m-${name}`,
+      title: machineLabel(name),
+      local: name === null,
+      now,
+      open: !this.preview && this.card === key,
+      onOpen: (open) => {
+        if (!this.preview) this.card = open ? key : this.card === key ? null : this.card;
+      },
+    });
   }
 
   spaceRow(k, r, isFolded, folded, center, preview) {
@@ -227,9 +260,10 @@ export class SpaceTree {
     );
   }
 
-  /** A tab's row, then its agents when it runs several, then each agent's sub-agents. */
+  /** A tab's row, then its agents when it runs several, then each agent's tasks and sub-agents. A tab running one
+   *  agent is that agent's row: its context % and task count sit on the tab's row. */
   tabRows(k, c) {
-    const { s, tab, tree, ps, ags, terms, rowsByAddress, files, center, now, order } = c;
+    const { s, tab, tree, ps, ags, terms, rowsByAddress, files, center, now, order, lookAt, snooze, tasksOn } = c;
     const indent = tree ? 32 : 18;
     const tabAgents = ags.filter((a) => a.tab === tab.id);
     const tabPanes = ps.filter((p) => p.tab === tab.id);
@@ -238,6 +272,9 @@ export class SpaceTree {
     const lead = tabAgents[0] ?? null;
     const leadRow = lead ? rowsByAddress.get(lead.address) ?? { ...lead } : null;
     for (const a of tabAgents) order.push(a.address);
+    const tasksOf = (row, pl) => taskParts(k, row, { on: tasksOn, section: sectionOf(row, { snooze, now }), lookAt, pl, preview: this.preview });
+    // The tasks start under the program mark: row padding 8 + dot 7 + gap 8, +1 to center 12 px on 14.
+    const leadTasks = tabAgents.length === 1 && leadRow ? tasksOf(leadRow, indent + 24) : NO_TASKS;
 
     // The mark: a file's, the agent's program, else the first terminal's program.
     let mark;
@@ -277,6 +314,7 @@ export class SpaceTree {
         label: plainTabName(tab.name),
         detail,
         detailTone,
+        trailing: tabAgents.length === 1 ? [contextBadge(k, lead.address), ...leadTasks.trailing].filter(Boolean) : [],
         current,
         indent,
         onClick: () => !this.preview && select(),
@@ -291,6 +329,8 @@ export class SpaceTree {
       for (const a of tabAgents) {
         const row = rowsByAddress.get(a.address) ?? a;
         const st = STATES.has(a.status) ? a.status : "idle";
+        // An agent row's program mark starts at row padding 8 + dot 6 + gap 8, past the row's own indent.
+        const tasks = tasksOf(row, indent + 38);
         out.push(
           Row(`ag-${a.address}`, {
             size: "sm",
@@ -298,6 +338,7 @@ export class SpaceTree {
             label: agentName(row),
             detail: a.status === "blocked" ? t("shell.sidebar.needsYou") : row.pr?.number ? `#${row.pr.number}` : "",
             detailTone: a.status === "blocked" ? "blocked" : "tertiary",
+            trailing: [contextBadge(k, a.address), ...tasks.trailing].filter(Boolean),
             current: Boolean(a.focused) && current,
             indent: indent + 16,
             onClick: () => !this.preview && fleet.goTo(a.address),
@@ -307,30 +348,13 @@ export class SpaceTree {
             },
           }),
         );
-        out.push(...this.subRows(k, a, terms, indent + 30));
+        out.push(...tasks.rows);
+        out.push(...subRows(a, terms, indent + 30, this.preview));
       }
-    } else if (lead) out.push(...this.subRows(k, lead, terms, indent + 18));
-    return out;
-  }
-
-  /** Live terminals an agent started (`hc run`, Herdr's `parent`), as tree lines under it; a click peeks. */
-  subRows(k, a, terms, indent) {
-    const kids = terms.filter((x) => x.parent === a.address && x.state === "live");
-    if (!kids.length) return [];
-    const shown = kids.length > SUBS_SHOWN ? kids.slice(0, SUBS_SHOWN - 1) : kids;
-    const out = shown.map((x, i) => {
-      const st = STATES.has(x.status) ? x.status : "idle";
-      return Row(`sub-${x.address}`, {
-        size: "sm",
-        leading: Text(i === shown.length - 1 && shown.length === kids.length ? "└" : "├", { size: "xs", tone: "tertiary" }),
-        label: x.name || x.template || x.program?.name || x.address,
-        trailing: [StatusDot(st, { size: 6, label: t(`shell.agent.status.${st}`) })],
-        indent,
-        onClick: () => !this.preview && run("terminal.peek", { terminal: x.address }),
-        tooltip: t("shell.sidebar.peek"),
-      });
-    });
-    if (kids.length > shown.length) out.push(Row(`sub-more-${a.address}`, { size: "sm", label: t("shell.sidebar.moreSubs", { count: kids.length - shown.length }), indent: indent + 14, tone: "tertiary" }));
+    } else if (lead) {
+      out.push(...leadTasks.rows);
+      out.push(...subRows(lead, terms, indent + 18, this.preview));
+    }
     return out;
   }
 }

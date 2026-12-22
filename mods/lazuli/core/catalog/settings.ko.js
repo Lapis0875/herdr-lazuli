@@ -37,6 +37,25 @@ export default {
   "settings.pins.up": "위로",
   "settings.pins.down": "아래로",
 
+  "settings.agents.section": "에이전트 사이드바",
+  "settings.agents.tasks": "에이전트 행 아래에 작업 목록 표시",
+  "settings.agents.tasksHint": "사이드바가 보일 때 이 Mac에 있는 에이전트의 세션 파일(omp, Claude Code, Codex)을 5초마다 읽습니다.",
+
+  "settings.stats.section": "머신 상태",
+  "settings.stats.on": "머신마다 CPU, GPU, 메모리, 디스크 표시",
+  "settings.stats.onHint": "창이 보이고 사이드바가 열려 있을 때 읽습니다. 창이 뒤에 있으면 머신마다 1분에 한 번까지만 읽고, 창을 숨기면 읽지 않습니다. macmon을 설치하면 온도와 전력도 보입니다.",
+  "settings.stats.interval": "읽는 간격",
+  "settings.stats.intervalHint": "두 번 읽는 사이의 시간(초)",
+  "settings.stats.seconds": "{n}초",
+  "settings.stats.remote": "다른 머신도 읽기",
+  "settings.stats.remoteHint": "연결된 머신 중 레이아웃이 준비된 곳에서 읽기 전용 셸 스크립트를 실행합니다. 그 머신에서는 아무것도 바꾸지 않습니다. 끄면 이 Mac만 읽습니다.",
+
+  "settings.usage.section": "에이전트 사용량",
+  "settings.usage.on": "비용과 한도 읽기",
+  "settings.usage.onHint": "이 Mac의 파일과 에이전트 터미널 라벨에서만 읽습니다. 온라인으로 조회하거나 로그인하지 않습니다.",
+  "settings.usage.sources": "사용량 출처",
+  "settings.usage.sourcesHint": "대화 기록과 한도를 읽을 도구",
+
   "settings.assistant.section": "비서",
   "settings.assistant.folder": "폴더",
   "settings.assistant.folderHint": "Hermes가 이 폴더에서 실행되고, 비서 목록에는 이 폴더에서 나눈 대화만 나옵니다. 이 Mac의 폴더만 고를 수 있습니다.",

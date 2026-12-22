@@ -1,18 +1,21 @@
 // The sidebar (mockup A, left column) between the brand row and the footer: the search field that opens the palette,
-// the places (Home, Work, then the pinned apps from settings().pins with what waits in each), and the space tree
-// (views/shell/spaces.js). Pinned apps reorder by drag and come out by right click. Folded below 160 px it draws a
-// rail: the places as icons, the spaces as their marks (ui/space-mark.js). Its render also gives new spaces a color
-// and forgets the marks of closed ones (sys/space-marks.js ensure), in the sidebar copy only, not the footer's.
+// the places (Home, Work, then the pinned apps from settings().pins with what waits in each), and the agents: the space
+// tree (views/shell/spaces.js) or, sorted by priority, one list of the agents by who needs the person
+// (views/shell/agent-list.js); the header's "Spaces / Agents" toggle switches (shared `lazuli.agents.sort`). Pinned
+// apps reorder by drag and come out by right click. Folded below 160 px it draws a rail: the places as icons, the
+// spaces as their marks (ui/space-mark.js). Its render also gives new spaces a color and forgets the marks of closed
+// ones (sys/space-marks.js ensure), in the sidebar copy only, not the footer's, and publishes the agents' order as it
+// shows them (setAgentOrder, its one caller: ⌘J and agent.next follow it).
 //
 // `props().footer === true` draws the sidebar's footer instead, in place of Herdr's workspace-chrome footer: lazuli's
 // settings, Herdr's settings (with the update-ready dot), and Add machine.
 
 import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex, Button as BaseButton } from "gpui-base";
 import { props, run, setAgentOrder, spaces, updates, window as appWindow } from "herdr";
 import * as store from "../sys/store.js";
 import * as todo from "../sys/todo.js";
-import { NODE, STORE } from "../sys/state.js";
+import { AGENT_SORTS, NODE, STORE } from "../sys/state.js";
 import { ensure as ensureMarks, markOf } from "../sys/space-marks.js";
 import * as assistant from "../sys/assistant.js";
 import { isRunning } from "../core/assistant-chat.js";
@@ -25,21 +28,29 @@ import { SpaceMark } from "../ui/space-mark.js";
 import { fitRail, openMenu, openSettings, sidebarNarrow, togglePalette, toggleSidebar } from "./shell/actions.js";
 import { pinItems } from "./shell/menus.js";
 import { SpaceTree } from "./shell/spaces.js";
+import { AgentList, agentSort, setAgentSort } from "./shell/agent-list.js";
+import { openUsage } from "./usage/open.js";
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const stop = (_e, cx) => cx.stop_propagation();
+const TRANSPARENT = "#00000000";
 
-/** The places: Home and Work always, then the pinnable apps. */
+/** The places: Home and Work always, then the pinnable apps. `label`: the catalog key of its name. */
 const PLACES = Object.freeze({
-  home: { icon: "layout-dashboard", key: "⌥⌘0" },
-  work: { icon: "columns", key: null },
-  inbox: { icon: "inbox", key: "⌥⌘1" },
-  todo: { icon: "list-todo", key: "⌥⌘2" },
-  routines: { icon: "calendar-clock", key: "⌥⌘3" },
-  assistant: { icon: "bot", key: "⌥⌘4" },
+  home: { icon: "layout-dashboard", key: "⌥⌘0", label: "shell.app.home" },
+  work: { icon: "columns", key: null, label: "shell.app.work" },
+  inbox: { icon: "inbox", key: "⌥⌘1", label: "shell.app.inbox" },
+  todo: { icon: "list-todo", key: "⌥⌘2", label: "shell.app.todo" },
+  routines: { icon: "calendar-clock", key: "⌥⌘3", label: "shell.app.routines" },
+  assistant: { icon: "bot", key: "⌥⌘4", label: "shell.app.assistant" },
+  usage: { icon: "chart-line", key: "⌥⌘5", label: "usage.title" },
 });
-const APPS = Object.freeze(["inbox", "todo", "routines", "assistant"]);
+const APPS = Object.freeze(["inbox", "todo", "routines", "assistant", "usage"]);
+const placeLabel = (place) => t(PLACES[place].label);
+/** Shows a place. Usage also asks for spend and limits at most a minute old (views/usage/open.js; on a relay device or
+ *  with Agent Usage off it only switches). */
+const showPlace = (place, cx) => (place === "usage" ? openUsage(cx) : showCenter(place));
 
 /** What waits in an app: `{count, tone}` (a pill), `{dot}` (running or failed) or null. */
 function badgeOf(app) {
@@ -83,6 +94,7 @@ export default class Sidebar {
     this.preview = this.props.preview === true;
     this.footer = this.props.footer === true;
     this.tree = new SpaceTree();
+    this.agents = new AgentList();
     this.pinDrag = null;
   }
 
@@ -112,7 +124,7 @@ export default class Sidebar {
 
   navRow(k, place, center) {
     const spec = PLACES[place];
-    const label = t(`shell.app.${place}`);
+    const label = placeLabel(place);
     const pinned = APPS.includes(place);
     const d = this.pinDrag;
     let row = Row(`nav-${place}`, {
@@ -121,7 +133,7 @@ export default class Sidebar {
       selected: center === place,
       trailing: this.trailing(k, place),
       tooltip: spec.key ? `${label}  ${spec.key}` : label,
-      onClick: () => !this.preview && showCenter(place),
+      onClick: (_e, cx) => !this.preview && showPlace(place, cx),
       onSecondaryClick: pinned
         ? (_e, cx) => {
             cx.stop_propagation();
@@ -184,20 +196,65 @@ export default class Sidebar {
     );
   }
 
-  spacesHeader(k) {
+  /** The header's "Spaces / Agents" toggle: the sorts as tabs, the shown one selected. */
+  sortToggle(k, sort) {
+    return h_flex()
+      .id("sb-sort")
+      .flex_none()
+      .gap(2)
+      .items_center()
+      .role("tab_list")
+      .accessibility_label(t("agents.sort.label"))
+      .children(
+        AGENT_SORTS.map((key, i) => {
+          const on = key === sort;
+          const label = t(`agents.sort.${key}`);
+          let tab = BaseButton.new(`sb-sort-${key}`)
+            .h_flex()
+            .tab_index(0)
+            .flex_none()
+            .h(20)
+            .px(6)
+            .items_center()
+            .rounded(k.radius.sm)
+            .border_1()
+            .border_color(TRANSPARENT)
+            .bg(on ? k.bg.selected : TRANSPARENT)
+            .font_family(k.fonts.ui)
+            .text_size(k.fontSize.xs)
+            .line_height(`${k.lineHeight.xs}px`)
+            .font_weight(k.weight.medium)
+            .text_color(on ? k.text.primary : k.text.tertiary)
+            .whitespace_nowrap()
+            .role("tab")
+            .selected(on)
+            .set_position(i + 1, AGENT_SORTS.length)
+            .accessibility_label(label)
+            .tooltip(t(`agents.sort.${key}Hint`))
+            .on_mouse_down("left", stop)
+            .focus((s) => s.border_color(k.accent))
+            .child(label);
+          if (!on) tab = tab.cursor_pointer().hover((s) => s.bg(k.bg.hover).text_color(k.text.secondary)).on_click(() => !this.preview && setAgentSort(key));
+          return tab;
+        }),
+      );
+  }
+
+  spacesHeader(k, sort) {
     const sp = spaces() ?? [];
     const folded = this.tree.folded();
     const all = sp.length > 0 && sp.every((s) => folded.has(s.id));
+    const fold = IconButton("sb-fold-all", all ? "chevrons-up-down" : "chevrons-down-up", all ? t("shell.sidebar.unfoldAll") : t("shell.sidebar.foldAll"), {
+      iconSize: 13,
+      disabled: !sp.length,
+      onClick: () => !this.preview && this.tree.setFolded(all ? new Set() : new Set(sp.map((s) => s.id))),
+    });
     return SectionHeader({
       id: "sb-spaces",
       variant: "sidebar",
-      title: t("shell.sidebar.spaces"),
+      title: this.sortToggle(k, sort),
       trailing: [
-        IconButton("sb-fold-all", all ? "chevrons-up-down" : "chevrons-down-up", all ? t("shell.sidebar.unfoldAll") : t("shell.sidebar.foldAll"), {
-          iconSize: 13,
-          disabled: !sp.length,
-          onClick: () => !this.preview && this.tree.setFolded(all ? new Set() : new Set(sp.map((s) => s.id))),
-        }),
+        ...(sort === "space" ? [fold] : []),
         IconButton("sb-new-space", "plus", t("shell.sidebar.newSpace"), { iconSize: 13, onClick: () => !this.preview && run("space.new") }),
       ],
     }).mt(14);
@@ -278,11 +335,11 @@ export default class Sidebar {
       .children(
         places.map((place) => {
           const b = place === "home" ? null : badgeOf(place);
-          const label = t(`shell.app.${place}`);
+          const label = placeLabel(place);
           return div()
             .relative()
             .flex_none()
-            .child(IconButton(`rail-${place}`, PLACES[place].icon, label, { size: "lg", selected: center === place, tooltip: PLACES[place].key ? `${label}  ${PLACES[place].key}` : label, onClick: () => !this.preview && showCenter(place) }))
+            .child(IconButton(`rail-${place}`, PLACES[place].icon, label, { size: "lg", selected: center === place, tooltip: PLACES[place].key ? `${label}  ${PLACES[place].key}` : label, onClick: (_e, cx) => !this.preview && showPlace(place, cx) }))
             .when(Boolean(b), (e) => e.child(div().absolute().top(4).right(4).size(7).rounded(k.radius.full).bg(b.dot === "error" ? k.state.error : b.dot === "working" ? k.state.working : b.tone === "wait" ? k.state.blocked : k.accent)));
         }),
       )
@@ -336,9 +393,13 @@ export default class Sidebar {
     if (!this.preview) ensureMarks();
     const center = activeChild(NODE.center);
     if (narrow) return this.railView(k, center);
-    const { rows, order } = this.tree.build({ k, cx, preview: this.preview });
+    const sort = agentSort();
+    const byPriority = sort === "priority";
+    const { rows, order } = byPriority ? this.agents.build({ k, preview: this.preview }) : this.tree.build({ k, cx, preview: this.preview });
+    // The one setAgentOrder call: the addresses in the order the shown sort draws them.
     if (!this.preview) setAgentOrder(order);
     const places = ["home", "work", ...this.pins()];
+    const empty = byPriority ? t("agents.empty") : t("shell.sidebar.noSpaces");
     return ViewRoot("lz-sidebar", { bg: k.bg.chrome })
       .px(8)
       .pt(4)
@@ -351,17 +412,17 @@ export default class Sidebar {
       })
       .child(this.searchField(k))
       .child(v_flex().flex_none().gap(1).role("list").accessibility_label(t("shell.nav.label")).children(places.map((place) => this.navRow(k, place, center))))
-      .child(this.spacesHeader(k))
+      .child(this.spacesHeader(k, sort))
       .child(
         v_flex()
           .id("sb-tree")
           .flex_1()
           .min_h(0)
           .gap(1)
-          .role("tree")
-          .accessibility_label(t("shell.sidebar.spaces"))
+          .role(byPriority ? "list" : "tree")
+          .accessibility_label(byPriority ? t("agents.list") : t("shell.sidebar.spaces"))
           .overflow_y_scrollbar()
-          .children(rows.length ? rows : [Text(t("shell.sidebar.noSpaces"), { size: "sm", tone: "tertiary" }).px(8).py(6)]),
+          .children(rows.length ? rows : [Text(empty, { size: "sm", tone: "tertiary" }).px(8).py(6)]),
       );
   }
 }

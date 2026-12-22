@@ -1,10 +1,11 @@
 // lazuli's settings (DESIGN C3, ARCHITECTURE §2), opened as a dialog from the sidebar footer and the palette. Every
 // change goes to data/lazuli/settings.json through sys/store.js updateSettings and is live at once (the language
 // redraws every copy). Sections: language; the headless agent (command, model, parallel routines); GitHub (org scope,
-// poll interval); the sidebar's pinned apps; the Assistant's folder (picked through sys/assistant.js, which asks
-// before switching while a turn runs, D22); notifications (lazuli's switch, the system status from sys/notify.js and
-// asking macOS for permission); files (the PDF zoom, the external editor); Herdr's own settings and keys.
-// A `preview: true` copy shows the values and writes nothing.
+// poll interval); the sidebar's pinned apps (Usage included); the Agent Sidebar's task rows; Machine Stats (the
+// switch, how often, other machines); Agent Usage (the switch and the tools read); the Assistant's folder (picked
+// through sys/assistant.js, which asks before switching while a turn runs, D22); notifications (lazuli's switch, the
+// system status from sys/notify.js and asking macOS for permission); files (the PDF zoom, the external editor);
+// Herdr's own settings and keys. A `preview: true` copy shows the values and writes nothing.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState } from "gpui-base";
@@ -12,11 +13,11 @@ import { closeOverlay, props, run, updates } from "herdr";
 import * as store from "../sys/store.js";
 import * as assistant from "../sys/assistant.js";
 import * as notify from "../sys/notify.js";
-import { DEFAULT_PINS, PDF_ZOOMS } from "../sys/state.js";
+import { PDF_ZOOMS, STATS_INTERVALS, USAGE_SOURCES } from "../sys/state.js";
 import { t } from "../core/i18n.js";
 import { tokens } from "../ui/tokens.js";
 import { ViewRoot, Text, Icon, IconButton, Button, CheckBox, Segmented, TextInput, Field, SectionHeader, Divider, Spinner } from "../ui/kit.js";
-import { quoteWord, splitWords, settingsRow, FolderField } from "./shell/settings-parts.js";
+import { quoteWord, splitWords, settingsRow, FolderField, CheckHint } from "./shell/settings-parts.js";
 import { snapshotMode } from "./apps/snapshot.js";
 import { chooseFolder, FolderConfirm } from "./assistant/folder.js";
 
@@ -26,7 +27,16 @@ const errText = (e) => e?.message ?? String(e);
 const POLL_MIN = 30;
 const POLL_MAX = 3600;
 const PARALLEL_MAX = 10;
-const APPS = Object.freeze({ inbox: "inbox", todo: "list-todo", routines: "calendar-clock", assistant: "bot" });
+/** The pinnable apps in the picker's order (views/sidebar.js APPS): each one's icon and the catalog key of its name. */
+const APPS = Object.freeze({
+  inbox: { icon: "inbox", label: "shell.app.inbox" },
+  todo: { icon: "list-todo", label: "shell.app.todo" },
+  routines: { icon: "calendar-clock", label: "shell.app.routines" },
+  assistant: { icon: "bot", label: "shell.app.assistant" },
+  usage: { icon: "chart-line", label: "usage.title" },
+});
+const isApp = (p) => Object.prototype.hasOwnProperty.call(APPS, p);
+const appLabel = (app) => t(APPS[app].label);
 const NEEDS_ASK = new Set(["not-requested", "denied", "failed"]);
 
 export default class Settings {
@@ -171,7 +181,7 @@ export default class Settings {
   }
 
   pins(k, s) {
-    const order = [...s.pins.filter((p) => APPS[p]), ...DEFAULT_PINS.filter((p) => !s.pins.includes(p))];
+    const order = [...s.pins.filter(isApp), ...Object.keys(APPS).filter((p) => !s.pins.includes(p))];
     const pinned = (app) => s.pins.includes(app);
     const setPins = (next, cx) => this.save("pins", (d) => ({ ...d, pins: next }), cx);
     const moveBy = (app, by, cx) => {
@@ -189,13 +199,13 @@ export default class Settings {
             .h(k.row.md)
             .gap(8)
             .items_center()
-            .child(Icon(APPS[app], { size: 14, color: k.text.secondary }))
+            .child(Icon(APPS[app].icon, { size: 14, color: k.text.secondary }))
             .child(
               div()
                 .flex_1()
                 .child(
                   CheckBox(`pin-check-${app}`, pinned(app), (on, cx) => setPins(on ? [...s.pins, app] : s.pins.filter((p) => p !== app), cx), {
-                    label: t(`shell.app.${app}`),
+                    label: appLabel(app),
                     disabled: this.preview,
                   }),
                 ),
@@ -207,6 +217,71 @@ export default class Settings {
             ),
         ),
       );
+  }
+
+  /** The Agent Sidebar: task rows under the agents (`features.agentTasks`, sys/agent-tasks.js). */
+  agents(s) {
+    return CheckHint(
+      CheckBox("set-agent-tasks", s.features.agentTasks, (on, cx) => this.save("agentTasks", (d) => ({ ...d, features: { ...d.features, agentTasks: on } }), cx), {
+        label: t("settings.agents.tasks"),
+        disabled: this.preview,
+      }),
+      this.hint("agentTasks", t("settings.agents.tasksHint")),
+    );
+  }
+
+  /** Machine Stats (sys/machine-stats.js): the switch, how often it reads, and the other machines. */
+  stats(k, s) {
+    const intervals = STATS_INTERVALS.map((n) => ({ key: String(n), label: t("settings.stats.seconds", { n }) }));
+    return v_flex()
+      .gap(12)
+      .child(
+        CheckHint(
+          CheckBox("set-stats", s.features.machineStats, (on, cx) => this.save("machineStats", (d) => ({ ...d, features: { ...d.features, machineStats: on } }), cx), {
+            label: t("settings.stats.on"),
+            disabled: this.preview,
+          }),
+          this.hint("machineStats", t("settings.stats.onHint")),
+        ),
+      )
+      .child(
+        settingsRow(k, {
+          title: t("settings.stats.interval"),
+          hint: this.hint("statsInterval", t("settings.stats.intervalHint")),
+          control: Segmented("set-stats-interval", intervals, String(s.stats.interval), (value, cx) => this.save("statsInterval", (d) => ({ ...d, stats: { ...d.stats, interval: Number(value) } }), cx), { label: t("settings.stats.interval") }),
+        }),
+      )
+      .child(
+        CheckHint(
+          CheckBox("set-stats-remote", s.stats.remote, (on, cx) => this.save("statsRemote", (d) => ({ ...d, stats: { ...d.stats, remote: on } }), cx), {
+            label: t("settings.stats.remote"),
+            disabled: this.preview,
+          }),
+          this.hint("statsRemote", t("settings.stats.remoteHint")),
+        ),
+      );
+  }
+
+  /** Agent Usage (views/usage.js, sys/limits.js): the switch and the tools whose files are read (`usage.sources`). */
+  usage(s) {
+    const sources = USAGE_SOURCES.map((tool) =>
+      CheckBox(`set-usage-${tool}`, s.usage.sources[tool] !== false, (on, cx) => this.save("usageSources", (d) => ({ ...d, usage: { ...d.usage, sources: { ...d.usage.sources, [tool]: on } } }), cx), {
+        label: t(`usage.tool.${tool}`),
+        disabled: this.preview,
+      }),
+    );
+    return v_flex()
+      .gap(12)
+      .child(
+        CheckHint(
+          CheckBox("set-usage", s.features.usage, (on, cx) => this.save("usage", (d) => ({ ...d, features: { ...d.features, usage: on } }), cx), {
+            label: t("settings.usage.on"),
+            disabled: this.preview,
+          }),
+          this.hint("usage", t("settings.usage.onHint")),
+        ),
+      )
+      .child(Field({ id: "f-usage-sources", label: t("settings.usage.sources"), hint: this.hint("usageSources", t("settings.usage.sourcesHint")), control: h_flex().gap(16).flex_wrap().items_center().children(sources) }));
   }
 
   /** The Assistant's folder: the path, Choose folder…, and the D22 question when a turn runs (folder.js). A relay
@@ -326,6 +401,9 @@ export default class Settings {
       this.section("sec-agent", "bot", t("settings.agent.section"), this.agent(k, s)),
       this.section("sec-gh", "git-pull-request", t("settings.gh.section"), this.github()),
       this.section("sec-pins", "pin", t("settings.pins.section"), this.pins(k, s)),
+      this.section("sec-agents", "list-todo", t("settings.agents.section"), this.agents(s)),
+      this.section("sec-stats", "gauge", t("settings.stats.section"), this.stats(k, s)),
+      this.section("sec-usage", "chart-line", t("settings.usage.section"), this.usage(s)),
       this.section("sec-assistant", "bot", t("settings.assistant.section"), this.assistantFolder(s)),
       this.section("sec-notify", "bell", t("settings.notify.section"), this.notifications(k, s)),
       this.section("sec-files", "file-text", t("settings.files.section"), this.files(k, s)),

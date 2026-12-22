@@ -1,5 +1,6 @@
 // Pieces of the settings view: the agent command as one line of words (quotes keep spaces inside a word), a row
-// with a title and hint on the left and its control on the right, and a folder field (a path and its picker button).
+// with a title and hint on the left and its control on the right, a folder field (a path and its picker button),
+// and a checkbox with its hint under it.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -59,4 +60,12 @@ export function FolderField({ id, label, path, unset, hint, error, button }) {
     .tooltip(path ?? unset)
     .child(Text(shown, { size: "sm", mono: Boolean(path), tone: path ? "primary" : "tertiary", truncate: true }));
   return Field({ id, label, hint, error, control: h_flex().w_full().gap(8).items_center().child(box).child(div().flex_none().child(button)) });
+}
+
+/** A checkbox with its hint under the label, indented to where the label starts (2 px pad, 14 px box, 8 px gap). */
+export function CheckHint(check, hint) {
+  return v_flex()
+    .gap(2)
+    .child(check)
+    .when(Boolean(hint), (e) => e.child(div().pl(24).child(Text(hint, { size: "sm", tone: "tertiary" }))));
 }

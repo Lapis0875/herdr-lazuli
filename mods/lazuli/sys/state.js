@@ -123,6 +123,7 @@ export const COMMANDS = Object.freeze({
   pr: OWNER.status,
   ticket: OWNER.status,
   "space-mark": OWNER.status,
+  "agents.sort": OWNER.status,
 });
 
 /** Commands that carry an argument after the prefix: `target:<target>` (notification clicks, §7),

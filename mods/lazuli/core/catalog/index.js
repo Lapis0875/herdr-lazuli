@@ -33,6 +33,10 @@ import viewerEn from "./viewer.en.js";
 import viewerKo from "./viewer.ko.js";
 import assistantEn from "./assistant.en.js";
 import assistantKo from "./assistant.ko.js";
+import agentsEn from "./agents.en.js";
+import agentsKo from "./agents.ko.js";
+import statsEn from "./stats.en.js";
+import statsKo from "./stats.ko.js";
 import usageEn from "./usage.en.js";
 import usageKo from "./usage.ko.js";
 
@@ -40,7 +44,7 @@ import usageKo from "./usage.ko.js";
 export const LANGUAGES = Object.freeze(["en", "ko"]);
 
 /** The areas, one fragment pair each (ARCHITECTURE §1). */
-export const AREAS = Object.freeze(["common", "shell", "home", "inbox", "todo", "routines", "review", "files", "tree", "filetab", "palette", "settings", "gallery", "viewer", "assistant", "usage"]);
+export const AREAS = Object.freeze(["common", "shell", "home", "inbox", "todo", "routines", "review", "files", "tree", "filetab", "palette", "settings", "gallery", "viewer", "assistant", "agents", "stats", "usage"]);
 
 /** Every fragment by area, then language. */
 export const fragments = Object.freeze({
@@ -59,6 +63,8 @@ export const fragments = Object.freeze({
   gallery: { en: galleryEn, ko: galleryKo },
   viewer: { en: viewerEn, ko: viewerKo },
   assistant: { en: assistantEn, ko: assistantKo },
+  agents: { en: agentsEn, ko: agentsKo },
+  stats: { en: statsEn, ko: statsKo },
   usage: { en: usageEn, ko: usageKo },
 });
 
