@@ -9,8 +9,11 @@
 //   node scan.mjs transcript <file> <offset>   → {offset, size, items:[...]} entries appended after offset
 //   node scan.mjs run '<json>'           {session, run?: index|null, records?: {id: state}, alive?} → one run, bounded
 //   node scan.mjs call '<json>'          {file, id} → one call's arguments, result or error, model/tool split
-//   node scan.mjs usage ['<json>']       {now?, roots?, cache?, rates?} → spend of OMP, Claude Code and Codex
+//   node scan.mjs usage ['<json>']       {now?, roots?, cache?, rates?} → spend of OMP, Claude Code, Codex and agy
 //   node scan.mjs sessions ['<json>']    {query?, limit?, roots?, cache?} → past sessions, newest first
+//   node scan.mjs tasks ['<json>']       {agents, roots?, cache?} → each agent's newest task list
+//   node scan.mjs vitals ['<json>']      {agents, roots?, cache?} → each agent's context usage, model and effort
+//   node scan.mjs limits ['<json>']      {now?, tools?, roots?} → subscription quota limits across tools
 //
 // The call tree reads omp transcripts. A root without a session (no lazuli-tree extension in that omp) is found
 // the way omp itself marks it: foreground pid → its tty → ~/.omp/agent/terminal-sessions/<tty> (cwd, session
@@ -26,8 +29,11 @@ import * as os from "node:os";
 import process from "node:process";
 import { Buffer } from "node:buffer";
 import { execFileSync, spawn } from "node:child_process";
-import { ompUsage, claudeUsage, codexTotal, codexDelta, price, summarize } from "../core/spend.js";
+import { ompUsage, claudeUsage, codexTotal, codexDelta, agyUsage, price, summarize } from "../core/spend.js";
 import { RATES } from "../core/pricing.js";
+import { NEEDLES, parseOmp, parseClaude, parseCodex } from "../core/agent-tasks.js";
+import { transcriptVitals } from "../core/vitals.js";
+import { TOOLS as LIMIT_TOOLS, codexLimits, claudeCacheLimits, quotaFileLimits, normalize as normalizeLimits } from "../core/limits.js";
 
 const CACHE_DIR = path.join(os.homedir(), ".cache", "lazuli");
 const CACHE = path.join(CACHE_DIR, "scan-cache.json");
@@ -42,20 +48,37 @@ const BOILERPLATE = /^complete (the )?assignment( thoroughly)?[:.]?\s*\n+/i;
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-/** Writes JSON through a temp file and a rename, so a reader never sees half of it. */
-function writeJson(file, value) {
+/** Writes pre-serialized JSON owner-only through a temp file and a rename, so a reader never sees half of it. */
+function writeJsonText(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(value));
+  fs.writeFileSync(tmp, text, { mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
   fs.renameSync(tmp, file);
 }
 
-function readJson(file) {
+/** Writes JSON owner-only through a temp file and a rename, so a reader never sees half of it. */
+function writeJson(file, value) {
+  writeJsonText(file, JSON.stringify(value));
+}
+
+/** Reads a JSON file as `{text, value}`, with null for missing/unreadable text or invalid JSON. */
+function readJsonText(file) {
+  let text;
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    text = fs.readFileSync(file, "utf8");
   } catch {
-    return null;
+    return { text: null, value: null };
   }
+  try {
+    return { text, value: JSON.parse(text) };
+  } catch {
+    return { text, value: null };
+  }
+}
+
+function readJson(file) {
+  return readJsonText(file).value;
 }
 
 function loadCache() {
@@ -763,23 +786,61 @@ function call(input) {
 // `zstd -dc` (Codex compresses finished rollouts; the relay's runner may refuse to start it: then they are skipped).
 
 const TOOL_NAMES = ["omp", "claude", "codex"];
+const ALL_TOOLS = ["omp", "claude", "codex", "agy"];
 const DEFAULT_ROOTS = {
   omp: path.join(os.homedir(), ".omp", "agent", "sessions"),
   claude: path.join(os.homedir(), ".claude", "projects"),
   codex: path.join(os.homedir(), ".codex", "sessions"),
+  agy: path.join(os.homedir(), ".gemini", "antigravity-cli", "brain"),
 };
 const CHUNK = 8 << 20;
 const ZSTD = ["zstd", "/opt/homebrew/bin/zstd", "/usr/local/bin/zstd"];
+const FORBIDDEN_NAMES = new Set(["auth.json", ".credentials.json"]);
 
 const expand = (p) => (typeof p === "string" && (p === "~" || p.startsWith("~/")) ? path.join(os.homedir(), p.slice(1)) : p);
 
+/** True when a path's basename names a token, auth or key file that the scanner must never open. */
+function forbidden(p) {
+  if (typeof p !== "string" || !p) return true;
+  const lower = path.basename(p).toLowerCase();
+  return lower.includes("token") || FORBIDDEN_NAMES.has(lower) || lower.endsWith(".key");
+}
+
+/** Stats `p` when it is not forbidden and is a regular file; null otherwise. */
+function statFile(p) {
+  if (forbidden(p)) return null;
+  try {
+    const st = fs.statSync(p);
+    return st.isFile() ? st : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Each tool's root: the defaults, a string from `roots` instead, or none for a `null`. */
-function rootsOf(input) {
+function rootsOf(input, tools = TOOL_NAMES) {
   const given = isObj(input.roots) ? input.roots : {};
   const out = {};
-  for (const tool of TOOL_NAMES) {
+  for (const tool of tools) {
     const v = Object.prototype.hasOwnProperty.call(given, tool) ? given[tool] : DEFAULT_ROOTS[tool];
     if (typeof v === "string" && v) out[tool] = expand(v);
+  }
+  return out;
+}
+
+/** Lists `<root>/<child>/.system_generated/logs/transcript.jsonl` regular files under an agy brain root. */
+function agyFiles(root) {
+  let entries;
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    const p = path.join(root, e.name, ".system_generated", "logs", "transcript.jsonl");
+    if (statFile(p)) out.push(p);
   }
   return out;
 }
@@ -933,13 +994,14 @@ async function pool(items, limit, work) {
 // written since the week's Monday are read; a plain file is read on from its cached offset, a `.zst` again whole when
 // it changed. The cache keeps each file's merged rows from the week on.
 
-const USAGE_VERSION = 2;
+const USAGE_VERSION = 3;
 const SLOT_MS = 15 * 60000;
 const FIELDS = ["input", "output", "cacheRead", "cacheWrite", "cacheWrite1h"];
 const WANT = {
   omp: (line) => has(line, '"usage"'),
   claude: (line) => has(line, '"usage"') && has(line, '"assistant"'),
   codex: (line) => has(line, '"token_count"') || has(line, '"turn_context"'),
+  agy: (line) => has(line, '"PLANNER_RESPONSE"'),
 };
 
 function weekStart(now) {
@@ -971,8 +1033,8 @@ function usageLine(tool, state, keys, bytes) {
   if (tool === "omp") {
     const e = ompUsage(o);
     if (e) slotIn(state, e);
-  } else if (tool === "claude") {
-    const e = claudeUsage(o);
+  } else if (tool === "claude" || tool === "agy") {
+    const e = tool === "claude" ? claudeUsage(o) : agyUsage(o);
     if (!e) return;
     if (e.key) {
       if (keys.has(e.key)) return;
@@ -994,17 +1056,18 @@ async function usage(input) {
   const now = typeof input.now === "number" && Number.isFinite(input.now) ? input.now : Date.now();
   const rates = isObj(input.rates) ? input.rates : RATES;
   const cacheFile = typeof input.cache === "string" && input.cache ? expand(input.cache) : path.join(CACHE_DIR, "usage-cache.json");
-  const roots = rootsOf(input);
+  const roots = rootsOf(input, ALL_TOOLS);
   const from = weekStart(now);
   const cached = readJson(cacheFile);
   const old = cached?.version === USAGE_VERSION && isObj(cached.files) ? cached.files : {};
   const files = {};
   const skipped = { files: 0, zst: 0, unreadable: 0 };
   const entries = [];
-  for (const tool of TOOL_NAMES) {
+  for (const tool of ALL_TOOLS) {
     const root = roots[tool];
     if (!root) continue;
-    for (const file of listFiles(root, { zst: tool === "codex" })) {
+    const list = tool === "agy" ? agyFiles(root) : listFiles(root, { zst: tool === "codex" });
+    for (const file of list) {
       let st;
       try {
         st = fs.statSync(file);
@@ -1032,7 +1095,7 @@ async function usage(input) {
               continue;
             }
           } else state.offset = readLines(file, state.offset, st.size, (line) => usageLine(tool, state, keys, line));
-          state.keys = tool === "claude" ? [...keys] : [];
+          state.keys = tool === "claude" || tool === "agy" ? [...keys] : [];
           state.size = st.size;
           state.mtime = st.mtimeMs;
         }
@@ -1258,10 +1321,758 @@ async function sessions(input) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// Resolving an agent's session file (shared by `tasks` and `vitals`). Each tool maps session id, pid, or a unique
+// cwd (never guessed when two agents of one tool share a folder) to its transcript path and, for Claude, session id.
+
+const UUID_EXACT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const YEAR_RE = /^\d{4}$/;
+const TWO_RE = /^\d{2}$/;
+const LSOF_BINS = ["lsof", "/usr/sbin/lsof"];
+const PID_FILE_MAX = 64 << 10;
+const DAY_MS = 86400000;
+const ASKED_STEP = 3600000;
+
+/** Refreshes `entry.asked` at most once per `ASKED_STEP` so unchanged caches are not rewritten. */
+function touch(entry, now) {
+  if (!(now - entry.asked < ASKED_STEP)) entry.asked = now;
+}
+
+/** Lists `<codexRoot>/YYYY/MM/DD` directories newest first, compared as numbers. */
+function codexDayDirs(root) {
+  const numDirs = (dir, re) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+    return entries
+      .filter((e) => e.isDirectory() && re.test(e.name))
+      .map((e) => ({ n: Number(e.name), path: path.join(dir, e.name) }))
+      .sort((a, b) => b.n - a.n);
+  };
+  const out = [];
+  for (const y of numDirs(root, YEAR_RE)) {
+    for (const m of numDirs(y.path, TWO_RE)) {
+      for (const d of numDirs(m.path, TWO_RE)) {
+        out.push({ dir: d.path, y: y.n, m: m.n, d: d.n });
+      }
+    }
+  }
+  return out;
+}
+
+/** Deduplicates input agents by non-empty string `key` (first wins) and counts `(tool, cwd)` occurrences. */
+function collectAgents(raw) {
+  const agents = [];
+  const seen = new Set();
+  const cwdCounts = new Map();
+  for (const a of Array.isArray(raw) ? raw : []) {
+    if (!isObj(a) || typeof a.key !== "string" || !a.key || seen.has(a.key)) continue;
+    seen.add(a.key);
+    agents.push(a);
+    if (typeof a.tool === "string" && typeof a.cwd === "string" && a.cwd) {
+      const k = `${a.tool}\0${a.cwd}`;
+      cwdCounts.set(k, (cwdCounts.get(k) ?? 0) + 1);
+    }
+  }
+  return { agents, cwdCounts };
+}
+
+/** First existing `<claudeRoot>/<project>/<uuid>.jsonl` regular file over child directories, or null. */
+function findClaudeByUuid(claudeRoot, uuid) {
+  let entries;
+  try {
+    entries = fs.readdirSync(claudeRoot, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    const p = path.join(claudeRoot, e.name, `${uuid}.jsonl`);
+    if (statFile(p)) return p;
+  }
+  return null;
+}
+
+/** Reads `<claudeHome>/sessions/<pid>.json` (regular file ≤ 64 KiB) and returns its UUID `sessionId`, or null. */
+function readClaudePidSession(claudeHome, pid) {
+  if (!claudeHome || !Number.isInteger(pid) || pid <= 0) return null;
+  const p = path.join(claudeHome, "sessions", `${pid}.json`);
+  const st = statFile(p);
+  if (!st || st.size > PID_FILE_MAX) return null;
+  const data = readJson(p);
+  return isObj(data) && typeof data.sessionId === "string" && UUID_EXACT.test(data.sessionId) ? data.sessionId : null;
+}
+
+/** Runs `lsof -Fn -p <pid>` to locate an agy presence lock `<agyHome>/presence/<uuid>.lock` and returns its UUID. */
+function agyUuidOfPid(agyHome, pid) {
+  if (!agyHome || !Number.isInteger(pid) || pid <= 0) return null;
+  let out = null;
+  for (const bin of LSOF_BINS) {
+    try {
+      out = execFileSync(bin, ["-Fn", "-p", String(pid)], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
+      break;
+    } catch (e) {
+      if (e?.code !== "ENOENT") return null;
+    }
+  }
+  if (typeof out !== "string") return null;
+  const presenceDir = path.join(agyHome, "presence");
+  const dirs = new Set([presenceDir]);
+  try {
+    dirs.add(fs.realpathSync(presenceDir));
+  } catch {}
+  for (const line of out.split("\n")) {
+    if (!line.startsWith("n")) continue;
+    const p = line.slice(1);
+    if (!p.endsWith(".lock") || !dirs.has(path.dirname(p))) continue;
+    const id = path.basename(p, ".lock");
+    if (UUID_EXACT.test(id)) return id;
+  }
+  return null;
+}
+
+/** Drops cache entries whose `asked` timestamp is missing or older than a day. */
+function pruneAsked(map, now) {
+  for (const [k, v] of Object.entries(map)) {
+    if (!isObj(v) || typeof v.asked !== "number" || now - v.asked > DAY_MS) delete map[k];
+  }
+}
+
+/** Reads the first whole line of a plain (within HEAD_BYTES) or `.zst` rollout file as `{read, rec}`. */
+async function firstRecord(file, size) {
+  let rec = null;
+  let saw = false;
+  try {
+    if (file.endsWith(".zst")) {
+      const r = await zstdLines(file, (line) => {
+        saw = true;
+        rec = parse(line);
+        return true;
+      });
+      if (r.missing) return { read: false, rec: null };
+    } else {
+      readLines(file, 0, Math.min(size, HEAD_BYTES), (line) => {
+        saw = true;
+        rec = parse(line);
+        return true;
+      });
+    }
+  } catch {
+    return { read: false, rec: null };
+  }
+  return { read: saw, rec: isObj(rec) ? rec : null };
+}
+
+/** Resolves one agent to `{file, sessionId}` using tool-specific session, pid and unique-cwd rules. */
+async function resolveAgent(agent, roots, cwdCounts, allowAgy, heads, now) {
+  const tool = agent.tool;
+  const session = typeof agent.session === "string" ? agent.session : null;
+  const pid = Number.isInteger(agent.pid) && agent.pid > 0 ? agent.pid : null;
+  const cwd = typeof agent.cwd === "string" && agent.cwd ? agent.cwd : null;
+  const started = typeof agent.started === "number" && Number.isFinite(agent.started) ? agent.started : null;
+  const uniqueCwd = cwd !== null && cwdCounts.get(`${tool}\0${cwd}`) === 1;
+
+  if (tool === "omp") {
+    if (session && path.isAbsolute(session) && session.endsWith(".jsonl") && statFile(session)) {
+      return { file: session, sessionId: null };
+    }
+    if (pid !== null) {
+      const f = sessionOfPid(pid);
+      if (f && statFile(f)) return { file: f, sessionId: null };
+    }
+    return { file: null, sessionId: null };
+  }
+
+  if (tool === "claude") {
+    const root = roots.claude;
+    if (!root) return { file: null, sessionId: null };
+    const claudeHome = path.dirname(root);
+    let knownId = null;
+    if (session && UUID_EXACT.test(session)) {
+      knownId = session;
+      const f = findClaudeByUuid(root, session);
+      if (f) return { file: f, sessionId: session };
+    }
+    if (pid !== null) {
+      const pidSid = readClaudePidSession(claudeHome, pid);
+      if (pidSid) {
+        knownId ??= pidSid;
+        const f = findClaudeByUuid(root, pidSid);
+        if (f) return { file: f, sessionId: pidSid };
+      }
+    }
+    if (uniqueCwd) {
+      const dir = path.join(root, cwd.replace(/[^A-Za-z0-9]/g, "-"));
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        entries = [];
+      }
+      let best = null;
+      for (const e of entries) {
+        if (!e.isFile() || !e.name.endsWith(".jsonl") || e.name.startsWith("agent-")) continue;
+        const p = path.join(dir, e.name);
+        const st = statFile(p);
+        if (!st || (started !== null && st.mtimeMs < started)) continue;
+        if (!best || st.mtimeMs > best.mtimeMs) best = { path: p, mtimeMs: st.mtimeMs };
+      }
+      if (best) {
+        const stem = path.basename(best.path, ".jsonl");
+        return { file: best.path, sessionId: UUID_EXACT.test(stem) ? stem : knownId };
+      }
+    }
+    return { file: null, sessionId: knownId };
+  }
+
+  if (tool === "codex") {
+    const root = roots.codex;
+    if (!root) return { file: null, sessionId: null };
+    const days = codexDayDirs(root);
+    if (session && UUID_EXACT.test(session)) {
+      const plainSuffix = `-${session}.jsonl`;
+      const zstSuffix = `-${session}.jsonl.zst`;
+      for (const { dir } of days) {
+        let entries;
+        try {
+          entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+          continue;
+        }
+        let zstMatch = null;
+        for (const e of entries) {
+          if (!e.isFile() || !e.name.startsWith("rollout-")) continue;
+          const p = path.join(dir, e.name);
+          if (e.name.endsWith(plainSuffix) && statFile(p)) return { file: p, sessionId: session };
+          if (!zstMatch && e.name.endsWith(zstSuffix) && statFile(p)) zstMatch = p;
+        }
+        if (zstMatch) return { file: zstMatch, sessionId: session };
+      }
+    }
+    if (uniqueCwd) {
+      const candidates = [];
+      for (const { dir } of days.slice(0, 2)) {
+        let entries;
+        try {
+          entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+          continue;
+        }
+        for (const e of entries) {
+          if (!e.isFile() || !e.name.startsWith("rollout-")) continue;
+          if (!e.name.endsWith(".jsonl") && !e.name.endsWith(".jsonl.zst")) continue;
+          const p = path.join(dir, e.name);
+          const st = statFile(p);
+          if (!st || (started !== null && st.mtimeMs < started)) continue;
+          candidates.push({ path: p, ino: st.ino, size: st.size, mtimeMs: st.mtimeMs });
+        }
+      }
+      candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+      for (const c of candidates) {
+        const zst = c.path.endsWith(".zst");
+        const prev = isObj(heads?.[c.path]) ? heads[c.path] : null;
+        const valid = prev !== null && prev.ino === c.ino && (zst ? prev.size === c.size && prev.mtime === c.mtimeMs : c.size >= prev.size);
+        let headCwd;
+        if (valid) {
+          touch(prev, now);
+          headCwd = typeof prev.cwd === "string" ? prev.cwd : null;
+        } else {
+          const { read, rec } = await firstRecord(c.path, c.size);
+          headCwd = rec?.type === "session_meta" && isObj(rec.payload) && typeof rec.payload.cwd === "string" ? rec.payload.cwd : null;
+          if (read && heads) heads[c.path] = { ino: c.ino, size: c.size, mtime: c.mtimeMs, cwd: headCwd, asked: now };
+        }
+        if (headCwd === cwd) return { file: c.path, sessionId: null };
+      }
+    }
+    return { file: null, sessionId: null };
+  }
+
+  if (tool === "agy" && allowAgy) {
+    const root = roots.agy;
+    if (!root) return { file: null, sessionId: null };
+    if (session && UUID_EXACT.test(session)) {
+      const p = path.join(root, session, ".system_generated", "logs", "transcript.jsonl");
+      if (statFile(p)) return { file: p, sessionId: session };
+    }
+    if (pid !== null) {
+      const id = agyUuidOfPid(path.dirname(root), pid);
+      if (id) {
+        const p = path.join(root, id, ".system_generated", "logs", "transcript.jsonl");
+        if (statFile(p)) return { file: p, sessionId: id };
+      }
+    }
+    return { file: null, sessionId: null };
+  }
+
+  return { file: null, sessionId: null };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Agent tasks (`tasks`). Reads each agent's newest task list from its transcript (or Claude Code's per-session tasks
+// directory when populated), pre-filtering lines by NEEDLES and caching offsets/lines in tasks-cache.json.
+
+const TASKS_CACHE_VERSION = 1;
+const TASK_TOOLS = new Set(["omp", "claude", "codex"]);
+const CLAUDE_TASK_FILE_MAX = 256 << 10;
+
+const matchesNeedles = (tool, bytes) => (NEEDLES[tool] ?? []).some((n) => has(bytes, n));
+
+/** Reads Claude Code's `<claudeHome>/tasks/<sessionId>/*.json` task files into a parsed task list, or null. */
+function readClaudeTaskDir(claudeHome, sessionId) {
+  if (!claudeHome || !sessionId) return null;
+  const dir = path.join(claudeHome, "tasks", sessionId);
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return null;
+  }
+  const objs = [];
+  for (const name of names.filter((n) => n.endsWith(".json")).sort()) {
+    const p = path.join(dir, name);
+    const st = statFile(p);
+    if (!st || st.size > CLAUDE_TASK_FILE_MAX) continue;
+    const obj = readJson(p);
+    if (isObj(obj)) objs.push(obj);
+  }
+  return objs.length > 0 ? parseClaude([JSON.stringify(objs)]) : null;
+}
+
+async function tasks(input) {
+  const now = Date.now();
+  const cacheFile = typeof input.cache === "string" && input.cache ? expand(input.cache) : path.join(CACHE_DIR, "tasks-cache.json");
+  const roots = rootsOf(input, ALL_TOOLS);
+  const claudeHome = roots.claude ? path.dirname(roots.claude) : null;
+  const before = readJsonText(cacheFile);
+  const cached = before.value;
+  const files = cached?.version === TASKS_CACHE_VERSION && isObj(cached.files) ? { ...cached.files } : {};
+  const heads = cached?.version === TASKS_CACHE_VERSION && isObj(cached.heads) ? { ...cached.heads } : {};
+  const { agents, cwdCounts } = collectAgents(input.agents);
+  const out = {};
+
+  await pool(agents, 4, async (agent) => {
+    const tool = agent.tool;
+    if (!TASK_TOOLS.has(tool)) {
+      out[agent.key] = { tool, file: null, tasks: null };
+      return;
+    }
+    let file = null;
+    try {
+      const resolved = await resolveAgent(agent, roots, cwdCounts, false, heads, now);
+      file = resolved.file;
+      if (tool === "claude" && resolved.sessionId) {
+        const dirTasks = readClaudeTaskDir(claudeHome, resolved.sessionId);
+        if (dirTasks !== null) {
+          out[agent.key] = { tool, file, tasks: dirTasks };
+          return;
+        }
+      }
+      if (!file) {
+        out[agent.key] = { tool, file: null, tasks: null };
+        return;
+      }
+      const st = statFile(file);
+      if (!st) {
+        out[agent.key] = { tool, file, tasks: null };
+        return;
+      }
+      if (tool === "codex" && file.endsWith(".zst")) {
+        const prev = files[file];
+        if (prev && prev.ino === st.ino && prev.size === st.size && prev.mtime === st.mtimeMs) {
+          touch(prev, now);
+          out[agent.key] = { tool, file, tasks: prev.tasks ?? null };
+          return;
+        }
+        const lines = [];
+        const r = await zstdLines(file, (line) => {
+          if (matchesNeedles("codex", line)) lines.push(line.toString("utf8"));
+        });
+        if (r.missing) {
+          out[agent.key] = { tool, file, tasks: null };
+          return;
+        }
+        const found = parseCodex(lines);
+        files[file] = { ino: st.ino, size: st.size, mtime: st.mtimeMs, tasks: found, asked: now };
+        out[agent.key] = { tool, file, tasks: found };
+        return;
+      }
+      if (tool === "claude") {
+        let entry = files[file];
+        if (!entry || entry.ino !== st.ino || st.size < entry.offset || !Array.isArray(entry.lines)) {
+          entry = { ino: st.ino, size: 0, offset: 0, lines: [], asked: now };
+        }
+        if (st.size > entry.offset) {
+          entry.offset = readLines(file, entry.offset, st.size, (line) => {
+            if (matchesNeedles("claude", line)) entry.lines.push(line.toString("utf8"));
+          });
+        }
+        entry.size = st.size;
+        touch(entry, now);
+        files[file] = entry;
+        out[agent.key] = { tool, file, tasks: parseClaude(entry.lines) };
+        return;
+      }
+      let entry = files[file];
+      if (!entry || entry.ino !== st.ino || st.size < entry.offset) {
+        entry = { ino: st.ino, size: 0, offset: 0, tasks: null, asked: now };
+      }
+      if (st.size > entry.offset) {
+        const lines = [];
+        entry.offset = readLines(file, entry.offset, st.size, (line) => {
+          if (matchesNeedles(tool, line)) lines.push(line.toString("utf8"));
+        });
+        if (lines.length > 0) {
+          const found = tool === "omp" ? parseOmp(lines) : parseCodex(lines);
+          if (found !== null) entry.tasks = found;
+        }
+      }
+      entry.size = st.size;
+      touch(entry, now);
+      files[file] = entry;
+      out[agent.key] = { tool, file, tasks: entry.tasks ?? null };
+    } catch {
+      out[agent.key] = { tool, file, tasks: null };
+    }
+  });
+
+  pruneAsked(files, now);
+  pruneAsked(heads, now);
+  const nextText = JSON.stringify({ version: TASKS_CACHE_VERSION, files, heads });
+  if (nextText !== before.text) writeJsonText(cacheFile, nextText);
+  return { version: 1, at: now, agents: out };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Agent vitals (`vitals`). Reads each agent's latest context usage, model and effort from its transcript tail (or
+// full `.zst` stream for compressed Codex rollouts). Caches earlier model/effort records beyond the 2 MiB tail and
+// Codex rollout heads in vitals-cache.json.
+
+const VITAL_TOOLS = new Set(ALL_TOOLS);
+const VITALS_CACHE_VERSION = 1;
+const VITALS_TAIL_SMALL = 256 << 10;
+const VITALS_TAIL_LARGE = 2 << 20;
+const VITALS_EARLIER_MAX = 64 << 20;
+const BACK_CHUNK = 1 << 20;
+const LINE_AFTER_CHUNK = 64 << 10;
+const EMPTY_VITALS = { contextPct: null, model: null, effort: null, used: null, window: null };
+const EARLIER = {
+  omp: ["thinking_level_change", "model_change"],
+  codex: ["turn_context"],
+  claude: ["api-request"],
+};
+const EARLIER_NEEDLES = Object.fromEntries(
+  Object.entries(EARLIER).map(([tool, types]) => [tool, types.map((t) => `"${t}"`)]),
+);
+
+/** Minimal record shape that `transcriptVitals` needs for earlier model/effort facts, or null. */
+function slim(o) {
+  if (!isObj(o)) return null;
+  const type = o.type;
+  if (type === "thinking_level_change") return { type, thinkingLevel: o.thinkingLevel };
+  if (type === "model_change") return { type, model: o.model };
+  if (type === "turn_context" && isObj(o.payload)) return { type, payload: { model: o.payload.model, effort: o.payload.effort } };
+  if (type === "api-request") return { type, params: { output_config: { effort: o.params?.output_config?.effort } } };
+  return null;
+}
+
+/** Offset immediately after the first `\n` at or after `pos`, or null when none exists. */
+function lineAfter(file, pos) {
+  const fd = fs.openSync(file, "r");
+  try {
+    const buf = Buffer.allocUnsafe(LINE_AFTER_CHUNK);
+    let at = pos;
+    for (;;) {
+      const n = fs.readSync(fd, buf, 0, buf.length, at);
+      if (n <= 0) return null;
+      const nl = buf.subarray(0, n).indexOf(10);
+      if (nl >= 0) return at + nl + 1;
+      at += n;
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Reads `[stop, end)` backwards in 1 MiB chunks and calls `onLine(bytes)` per non-empty line, newest first. */
+function linesBack(file, stop, end, onLine) {
+  if (stop >= end) return;
+  const fd = fs.openSync(file, "r");
+  try {
+    const chunk = Buffer.allocUnsafe(Math.min(BACK_CHUNK, end - stop));
+    let pos = end;
+    let carry = null;
+    while (pos > stop) {
+      const start = Math.max(stop, pos - chunk.length);
+      const n = fs.readSync(fd, chunk, 0, pos - start, start);
+      if (n <= 0) break;
+      const buf = carry ? Buffer.concat([chunk.subarray(0, n), carry]) : chunk.subarray(0, n);
+      carry = null;
+      pos = start;
+      let lineEnd = buf.length;
+      while (lineEnd > 0) {
+        const nl = buf.lastIndexOf(10, lineEnd - 1);
+        if (nl < 0) break;
+        if (nl + 1 < lineEnd && onLine(buf.subarray(nl + 1, lineEnd)) === true) return;
+        lineEnd = nl;
+      }
+      if (pos === stop) {
+        if (lineEnd > 0) onLine(buf.subarray(0, lineEnd));
+      } else if (lineEnd > 0) {
+        carry = Buffer.from(buf.subarray(0, lineEnd));
+      }
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+async function vitals(input) {
+  const now = Date.now();
+  const cacheFile = typeof input.cache === "string" && input.cache ? expand(input.cache) : path.join(CACHE_DIR, "vitals-cache.json");
+  const roots = rootsOf(input, ALL_TOOLS);
+  const before = readJsonText(cacheFile);
+  const cached = before.value;
+  const earlier = cached?.version === VITALS_CACHE_VERSION && isObj(cached.earlier) ? { ...cached.earlier } : {};
+  const heads = cached?.version === VITALS_CACHE_VERSION && isObj(cached.heads) ? { ...cached.heads } : {};
+  const { agents, cwdCounts } = collectAgents(input.agents);
+  const out = {};
+
+  await pool(agents, 4, async (agent) => {
+    const tool = agent.tool;
+    if (!VITAL_TOOLS.has(tool)) {
+      out[agent.key] = { tool, file: null, ...EMPTY_VITALS };
+      return;
+    }
+    let file = null;
+    try {
+      const resolved = await resolveAgent(agent, roots, cwdCounts, true, heads, now);
+      file = resolved.file;
+      if (!file) {
+        out[agent.key] = { tool, file: null, ...EMPTY_VITALS };
+        return;
+      }
+      const st = statFile(file);
+      if (!st) {
+        out[agent.key] = { tool, file, ...EMPTY_VITALS };
+        return;
+      }
+      if (tool === "codex" && file.endsWith(".zst")) {
+        let idx = 0;
+        let lastTurn = null;
+        let lastToken = null;
+        const r = await zstdLines(file, (line) => {
+          idx += 1;
+          if (has(line, '"turn_context"')) {
+            const o = parse(line);
+            if (isObj(o) && o.type === "turn_context") lastTurn = { idx, o };
+          } else if (has(line, '"token_count"')) {
+            const o = parse(line);
+            if (isObj(o) && o.type === "event_msg" && isObj(o.payload) && o.payload.type === "token_count" && isObj(o.payload.info)) {
+              lastToken = { idx, o };
+            }
+          }
+        });
+        if (r.missing) {
+          out[agent.key] = { tool, file, ...EMPTY_VITALS };
+          return;
+        }
+        const records = [lastTurn, lastToken].filter(Boolean).sort((a, b) => a.idx - b.idx).map((x) => x.o);
+        const v = transcriptVitals("codex", records);
+        out[agent.key] = { tool, file, contextPct: v.contextPct, model: v.model, effort: v.effort, used: v.used, window: v.window };
+        return;
+      }
+      const readTail = (bytes) => {
+        const records = [];
+        for (const line of tailLines(file, st.size, bytes)) {
+          const o = parse(line);
+          if (isObj(o)) records.push(o);
+        }
+        return { records, v: transcriptVitals(tool, records) };
+      };
+      let { records: tailRecords, v } = readTail(VITALS_TAIL_SMALL);
+      if ((v.used === null || v.model === null || v.effort === null) && st.size > VITALS_TAIL_SMALL) {
+        ({ records: tailRecords, v } = readTail(VITALS_TAIL_LARGE));
+      }
+      if ((v.model === null || v.effort === null) && st.size > VITALS_TAIL_LARGE && Object.prototype.hasOwnProperty.call(EARLIER, tool)) {
+        const cut = lineAfter(file, st.size - VITALS_TAIL_LARGE);
+        if (cut !== null) {
+          let entry = earlier[file];
+          if (!isObj(entry) || entry.ino !== st.ino || entry.tool !== tool || typeof entry.upTo !== "number" || entry.upTo > cut || !isObj(entry.recs)) {
+            entry = { ino: st.ino, tool, upTo: 0, recs: {}, asked: now };
+          }
+          const types = EARLIER[tool];
+          const needles = EARLIER_NEEDLES[tool];
+          const stop = Math.max(entry.upTo, cut - VITALS_EARLIER_MAX);
+          if (stop < cut) {
+            const foundInRegion = new Set();
+            linesBack(file, stop, cut, (line) => {
+              if (!needles.some((n) => has(line, n))) return false;
+              const s = slim(parse(line));
+              if (!s || !types.includes(s.type) || foundInRegion.has(s.type)) return false;
+              foundInRegion.add(s.type);
+              entry.recs[s.type] = s;
+              return foundInRegion.size === types.length;
+            });
+          }
+          entry.upTo = cut;
+          touch(entry, now);
+          earlier[file] = entry;
+          v = transcriptVitals(tool, [...Object.values(entry.recs), ...tailRecords]);
+        }
+      }
+      out[agent.key] = { tool, file, contextPct: v.contextPct, model: v.model, effort: v.effort, used: v.used, window: v.window };
+    } catch {
+      out[agent.key] = { tool, file, ...EMPTY_VITALS };
+    }
+  });
+
+  pruneAsked(earlier, now);
+  pruneAsked(heads, now);
+  const nextText = JSON.stringify({ version: VITALS_CACHE_VERSION, earlier, heads });
+  if (nextText !== before.text) writeJsonText(cacheFile, nextText);
+  return { version: 1, at: now, agents: out };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Subscription quota limits (`limits`). Reads Codex rollouts (plain and `.zst`), Claude Code's statusline cache and
+// herdr-usage quota files, then normalizes and filters to the requested tools.
+
+const LIMITS_TAIL_BYTES = 512 << 10;
+const CLAUDE_CACHE_MAX = 64 << 10;
+const QUOTA_FILE_MAX = 8192;
+const QUOTA_MAX_FILES = 32;
+
+async function limits(input) {
+  const now = typeof input.now === "number" && Number.isFinite(input.now) ? input.now : Date.now();
+  const tools = Array.isArray(input.tools) ? input.tools.filter((t) => LIMIT_TOOLS.includes(t)) : [...LIMIT_TOOLS];
+  const given = isObj(input.roots) ? input.roots : {};
+  const limitRoot = (key, def) => {
+    const v = Object.prototype.hasOwnProperty.call(given, key) ? given[key] : def;
+    return typeof v === "string" && v ? expand(v) : null;
+  };
+  const codexRoot = limitRoot("codex", DEFAULT_ROOTS.codex);
+  const claudeCacheFile = limitRoot("claudeCache", path.join(os.homedir(), ".claude", "statusline", ".usage-cache.json"));
+  const quotasRoot = limitRoot("quotas", path.join(os.homedir(), ".local", "state", "herdr-usage", "quotas"));
+
+  const sources = { codex: "absent", claude: "absent", quotas: "absent" };
+  const all = [];
+
+  if (codexRoot && tools.includes("codex")) {
+    const dayCutoff = now - 9 * DAY_MS;
+    const mtimeCutoff = now - 8 * DAY_MS;
+    const candidates = [];
+    for (const { dir, y, m, d } of codexDayDirs(codexRoot)) {
+      if (new Date(y, m - 1, d).getTime() < dayCutoff) break;
+      let entries;
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const e of entries) {
+        if (!e.isFile() || !e.name.startsWith("rollout-")) continue;
+        if (!e.name.endsWith(".jsonl") && !e.name.endsWith(".jsonl.zst")) continue;
+        const p = path.join(dir, e.name);
+        const st = statFile(p);
+        if (!st || st.mtimeMs < mtimeCutoff) continue;
+        candidates.push({ path: p, size: st.size, mtimeMs: st.mtimeMs });
+      }
+    }
+    candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    const chosen = candidates.slice(0, 3);
+    if (chosen.length > 0) {
+      let readCount = 0;
+      for (const f of chosen) {
+        const perWindow = new Map();
+        const takeRateLine = (bytes) => {
+          if (!has(bytes, '"rate_limits"')) return;
+          const o = parse(bytes);
+          if (!isObj(o)) return;
+          for (const l of codexLimits(o)) perWindow.set(l.window, l);
+        };
+        try {
+          if (f.path.endsWith(".zst")) {
+            const r = await zstdLines(f.path, takeRateLine);
+            if (!r.ok && (r.missing || perWindow.size === 0)) continue;
+          } else {
+            for (const line of tailLines(f.path, f.size, LIMITS_TAIL_BYTES)) takeRateLine(line);
+          }
+          readCount += 1;
+          all.push(...perWindow.values());
+        } catch {}
+      }
+      sources.codex = readCount > 0 ? "ok" : "unreadable";
+    }
+  }
+
+  if (claudeCacheFile && tools.includes("claude") && !forbidden(claudeCacheFile)) {
+    let st = null;
+    try {
+      st = fs.statSync(claudeCacheFile);
+    } catch (e) {
+      sources.claude = e?.code === "ENOENT" ? "absent" : "unreadable";
+    }
+    if (st) {
+      if (!st.isFile() || st.size > CLAUDE_CACHE_MAX) {
+        sources.claude = "unreadable";
+      } else {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(claudeCacheFile, "utf8"));
+          all.push(...claudeCacheLimits(parsed, st.mtimeMs));
+          sources.claude = "ok";
+        } catch {
+          sources.claude = "unreadable";
+        }
+      }
+    }
+  }
+
+  if (quotasRoot) {
+    let entries = null;
+    try {
+      entries = fs.readdirSync(quotasRoot);
+    } catch (e) {
+      sources.quotas = e?.code === "ENOENT" ? "absent" : "unreadable";
+    }
+    if (entries) {
+      const names = entries.filter((n) => n.endsWith(".json") && !forbidden(n)).sort().slice(0, QUOTA_MAX_FILES);
+      sources.quotas = names.length > 0 ? "ok" : "absent";
+      const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0);
+      for (const name of names) {
+        const p = path.join(quotasRoot, name);
+        let fd = -1;
+        try {
+          fd = fs.openSync(p, flags);
+          const st = fs.fstatSync(fd);
+          if (!st.isFile() || st.size > QUOTA_FILE_MAX) continue;
+          const buf = Buffer.alloc(st.size);
+          const n = st.size > 0 ? fs.readSync(fd, buf, 0, st.size, 0) : 0;
+          const parsed = JSON.parse(buf.subarray(0, n).toString("utf8"));
+          all.push(...quotaFileLimits(parsed, now));
+        } catch {
+        } finally {
+          if (fd >= 0) {
+            try {
+              fs.closeSync(fd);
+            } catch {}
+          }
+        }
+      }
+    }
+  }
+
+  const list = normalizeLimits(all, now).filter((l) => tools.includes(l.tool));
+  return { version: 1, at: now, limits: list, sources };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
 
 const [cmd, ...rest] = process.argv.slice(2);
 const OLD = new Set(["tree", "detail", "transcript", "run", "call"]);
-if (cmd === "usage" || cmd === "sessions") {
+const JSON_CMDS = { usage, sessions, tasks, vitals, limits };
+if (Object.prototype.hasOwnProperty.call(JSON_CMDS, cmd)) {
   let input = {};
   let bad = false;
   if (rest[0] !== undefined) {
@@ -1277,7 +2088,7 @@ if (cmd === "usage" || cmd === "sessions") {
     process.exitCode = 2;
   } else {
     try {
-      const out = cmd === "usage" ? await usage(input) : await sessions(input);
+      const out = await JSON_CMDS[cmd](input);
       process.stdout.write(`${JSON.stringify(out)}\n`);
     } catch (e) {
       process.stdout.write(`${JSON.stringify({ error: String(e?.message ?? e) })}\n`);
@@ -1298,6 +2109,6 @@ if (cmd === "usage" || cmd === "sessions") {
     process.exitCode = 1;
   }
 } else {
-  process.stderr.write(`scan.mjs: unknown subcommand ${cmd ?? "(none)"}; one of tree, detail, transcript, run, call, usage, sessions\n`);
+  process.stderr.write(`scan.mjs: unknown subcommand ${cmd ?? "(none)"}; one of tree, detail, transcript, run, call, usage, sessions, tasks, vitals, limits\n`);
   process.exitCode = 2;
 }

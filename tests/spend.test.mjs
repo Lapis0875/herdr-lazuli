@@ -22,7 +22,7 @@ test('scan counts duplicate Claude message usage once per file',async()=>{
   const sidechain={type:'assistant',isSidechain:true,agentId:'a1',timestamp:'2026-11-17T01:00:00.000Z',message:{id:'msg_s1',model:'unknown-test-model',usage:{input_tokens:5,output_tokens:300,cache_read_input_tokens:4000,cache_creation_input_tokens:800,cache_creation:{ephemeral_1h_input_tokens:800,ephemeral_5m_input_tokens:0}}}};
   const subagents=join(project,'session','subagents'); await mkdir(subagents,{recursive:true});
   await writeFile(join(subagents,'agent-a1.jsonl'),JSON.stringify(sidechain)+'\n'+JSON.stringify(sidechain)+'\n');
-  const options={now:Date.parse('2026-11-17T12:00:00.000Z'),roots:{omp:null,claude:root,codex:null},cache:join(dir,'cache.json'),rates:{}};
+  const options={now:Date.parse('2026-11-17T12:00:00.000Z'),roots:{omp:null,claude:root,codex:null,agy:null},cache:join(dir,'cache.json'),rates:{}};
   const run=spawnSync(process.execPath,[fileURLToPath(new URL('../mods/lazuli/bin/scan.mjs',import.meta.url)),'usage',JSON.stringify(options)],{encoding:'utf8'});
   assert.equal(run.status,0,run.stderr); const report=JSON.parse(run.stdout); assert.equal(report.byTool.claude.tokens,12+5105); assert.equal(report.unpriced[0].model,'unknown-test-model');
  } finally {await rm(dir,{recursive:true,force:true});}
