@@ -81,7 +81,7 @@ export const STORE_NAME = /^[a-z][a-z0-9-]*$/;
 export const NODE = Object.freeze({ center: "center", work: "work", view: "view", panel: "panel", panelBody: "panel-body" });
 
 /** Children of the `center` stack. */
-export const CENTER = Object.freeze(["home", "work", "inbox", "todo", "routines", "assistant"]);
+export const CENTER = Object.freeze(["home", "work", "inbox", "todo", "routines", "assistant", "usage"]);
 
 /** The built-in children of the `panel-body` stack; the keys use the same names. Other mods may add children to the
  *  layout (core/panel-ext.js, docs/CONTRACTS.md "Panel extensions"). */
@@ -105,6 +105,7 @@ export const COMMANDS = Object.freeze({
   "go:todo": OWNER.status,
   "go:routines": OWNER.status,
   "go:assistant": OWNER.status,
+  "go:usage": OWNER.status,
   "agent-view": OWNER.status,
   panel: OWNER.status,
   "panel:review": OWNER.status,

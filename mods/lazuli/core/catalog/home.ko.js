@@ -126,6 +126,8 @@ export default {
   "home.spend.tokens": "토큰 {n}",
   "home.spend.loading": "사용량을 읽는 중…",
   "home.spend.failed": "사용량을 읽지 못했습니다",
+  "home.spend.open": "에이전트 사용량 열기",
+  "home.spend.limits": "한도",
 
   // Recent events.
   "home.events.title": "최근 이벤트",

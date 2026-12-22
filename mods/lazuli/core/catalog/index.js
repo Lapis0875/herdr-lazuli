@@ -33,12 +33,14 @@ import viewerEn from "./viewer.en.js";
 import viewerKo from "./viewer.ko.js";
 import assistantEn from "./assistant.en.js";
 import assistantKo from "./assistant.ko.js";
+import usageEn from "./usage.en.js";
+import usageKo from "./usage.ko.js";
 
 /** The catalog languages. */
 export const LANGUAGES = Object.freeze(["en", "ko"]);
 
 /** The areas, one fragment pair each (ARCHITECTURE §1). */
-export const AREAS = Object.freeze(["common", "shell", "home", "inbox", "todo", "routines", "review", "files", "tree", "filetab", "palette", "settings", "gallery", "viewer", "assistant"]);
+export const AREAS = Object.freeze(["common", "shell", "home", "inbox", "todo", "routines", "review", "files", "tree", "filetab", "palette", "settings", "gallery", "viewer", "assistant", "usage"]);
 
 /** Every fragment by area, then language. */
 export const fragments = Object.freeze({
@@ -57,6 +59,7 @@ export const fragments = Object.freeze({
   gallery: { en: galleryEn, ko: galleryKo },
   viewer: { en: viewerEn, ko: viewerKo },
   assistant: { en: assistantEn, ko: assistantKo },
+  usage: { en: usageEn, ko: usageKo },
 });
 
 function merge(lang) {

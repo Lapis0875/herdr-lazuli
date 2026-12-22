@@ -36,6 +36,7 @@ import Gallery from "./views/gallery.js";
 import Assistant from "./views/assistant.js";
 import AssistantList from "./views/assistant-list.js";
 import AssistantInfo from "./views/assistant-info.js";
+import Usage from "./views/usage.js";
 import Placeholder from "./views/placeholder.js";
 
 /** Every view by its `view` prop. */
@@ -69,6 +70,7 @@ export const VIEWS = Object.freeze({
   assistant: Assistant,
   "assistant-list": AssistantList,
   "assistant-info": AssistantInfo,
+  usage: Usage,
   placeholder: Placeholder,
 });
 

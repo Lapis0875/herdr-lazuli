@@ -127,6 +127,8 @@ export default {
   "home.spend.tokens": "{n} tokens",
   "home.spend.loading": "Reading usage…",
   "home.spend.failed": "Could not read usage",
+  "home.spend.open": "Open Agent usage",
+  "home.spend.limits": "Limits",
 
   // Recent events.
   "home.events.title": "Recent events",

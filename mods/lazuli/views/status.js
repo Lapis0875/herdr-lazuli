@@ -1,6 +1,7 @@
 // The status bar under the main area (mockup A): the agents by stage (each count goes somewhere), the focused agent's
 // program, PR and CI with ⌘G, its ticket with ⌘L, then terminals waiting to be restored (⌥⌘R), the queued prompts
-// (⌥⌘Q), the herdr-relay chip on the Mac once herdr-relay is set up there (sys/relay.js) and, when herdr-caffeinate is
+// (⌥⌘Q), the most urgent subscription limit while Agent Usage is on (views/usage/chip.js; a click opens Usage, ⌥⌘5),
+// the herdr-relay chip on the Mac once herdr-relay is set up there (sys/relay.js) and, when herdr-caffeinate is
 // installed, its chip (DESIGN D3). Its layout copy is the owner of the window-wide commands (sys/bus.js routes them to
 // the view named "status") and runs the services (views/shell/services.js); a `preview: true` copy only draws.
 
@@ -22,6 +23,7 @@ import { labelKey as relayLabelKey, tipKey as relayTipKey, whyKey as relayWhyKey
 import { tokens } from "../ui/tokens.js";
 import { ViewRoot, Icon, Kbd, StatusDot, ProgramIcon, Spinner, Divider, Spacer, withTooltip, toneColor } from "../ui/kit.js";
 import { startServices, stopServices } from "./shell/services.js";
+import { UsageChip } from "./usage/chip.js";
 import { act, openMenu } from "./shell/actions.js";
 import { STAGES, STAGE_DOT, stageCounts, stageLabel, ciState, ciLabel } from "./shell/format.js";
 
@@ -216,6 +218,7 @@ export default class Status {
     const queued = queue.get()?.count ?? 0;
     const cf = caffeinate.view(Date.now());
     const rl = relay.view();
+    const uc = UsageChip({ wide, preview: this.preview, now: Date.now() });
     const agentPart = w >= 560 ? this.agent(k, a, wide) : [];
     return ViewRoot("lz-status", { bg: k.bg.app })
       .flex_row()
@@ -247,6 +250,7 @@ export default class Status {
           onClick: () => queue.open(null),
         }),
       )
+      .when(Boolean(uc), (e) => e.child(uc))
       .when(Boolean(rl), (e) => e.child(this.relayChip(k, rl, wide)))
       .when(Boolean(cf), (e) => e.child(this.caffeinateChip(k, cf)));
   }

@@ -21,6 +21,7 @@ export default {
   "palette.cmd.go.todo": "To-do",
   "palette.cmd.go.routines": "Routines",
   "palette.cmd.go.assistant": "Assistant",
+  "palette.cmd.go.usage": "Agent usage",
   "palette.cmd.agent-view": "Agent view",
   "palette.cmd.panel": "Side panel",
   "palette.cmd.panel.review": "Side panel: Review",

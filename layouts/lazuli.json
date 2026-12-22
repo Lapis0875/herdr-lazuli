@@ -532,6 +532,23 @@
                       ]
                     }
                   ]
+                },
+                {
+                  "id": "usage",
+                  "type": "block",
+                  "content": {
+                    "mod": "lazuli",
+                    "props": {
+                      "view": "usage"
+                    }
+                  },
+                  "radius": 10,
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "background": "background",
+                  "shadow": "sm"
                 }
               ]
             },
