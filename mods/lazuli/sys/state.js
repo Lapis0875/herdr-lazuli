@@ -33,12 +33,32 @@ export const KEY = Object.freeze({
    *  `panel-body` stack: a built-in ("review"|"files"|"changes"|"tree") or one another mod adds to the layout
    *  (core/panel-ext.js); null: the panel was hidden (core/panel-memory.js, sys/panel-memory.js). */
   panels: "lazuli.panels",
+  /** The Agent Sidebar's order: "priority" (core/attention.js sections: needs you, done, working, idle) or "space"
+   *  (the space tree); absent or anything else reads as "space". The palette command `lazuli.agents.sort` toggles
+   *  it (CONTRACTS "Agent Sidebar"). */
+  agentsSort: "lazuli.agents.sort",
+  /** Machine stats (sys/machine-stats.js): `{v:1, machines:{[machine | ""]: Sample}}`, "" being this computer
+   *  (CONTRACTS "core/machine-stats.js"); a sample 3 minutes old or older is not shown. */
+  stats: "lazuli.stats",
+  /** Cross-mod, read by lazuli-office: `{v:1, at, by:{[address]:{contextPct, model, effort, at}}}`
+   *  (sys/vitals.js; CONTRACTS "Cross-mod contract: lazuli-office"). */
+  vitals: "lazuli.vitals",
+  /** Cross-mod, read by lazuli-office: `{v:1, at, list:[{tool, window, usedPct, resetsAt, at}]}`
+   *  (sys/limits.js; CONTRACTS "Cross-mod contract: lazuli-office"). */
+  limits: "lazuli.limits",
 });
 
 /** Herdr's own shared keys that lazuli reads and writes on purpose, so a switch of layout keeps them. */
 export const HERDR_KEY = Object.freeze({
   /** `{[spaceId]: "ansi1".."ansi6" | "#rrggbb"}`: each space's color, the same map Herdr's sheet-side mod keeps. */
   spaceColors: "space.colors",
+});
+
+/** Shared keys other mods own that lazuli reads; lazuli never writes them (CONTRACTS "Cross-mod contract:
+ *  lazuli-office"). */
+export const PEER_KEY = Object.freeze({
+  /** lazuli-office: `{v:1, by:{[pane]:{role}}}`; views/pane-head.js shows the pane's role as one badge. */
+  officeRoles: "lazuli-office.roles",
 });
 
 /** Store names that have a rev counter and a snapshot file (`data/lazuli/snap/<name>.json`). */
@@ -50,6 +70,8 @@ export const STORE = Object.freeze({
   queue: "queue",
   scan: "scan",
   restore: "restore",
+  limits: "limits",
+  tasks: "tasks",
 });
 
 /** A valid store name: also its snapshot file name. */
@@ -146,6 +168,12 @@ export const LANGUAGE_SETTINGS = Object.freeze(["system", "ko", "en"]);
 export const PDF_ZOOMS = Object.freeze(["fit", 50, 75, 100, 125, 150, 200]);
 /** The pinnable apps, in their default order. A version 1 file gains `assistant` once (see normalizeSettings). */
 export const DEFAULT_PINS = Object.freeze(["inbox", "todo", "routines", "assistant"]);
+/** `stats.interval` choices, seconds between machine stats reads; the first is the default. */
+export const STATS_INTERVALS = Object.freeze([10, 30, 60]);
+/** The tools whose transcripts the Usage view may read (`usage.sources`). */
+export const USAGE_SOURCES = Object.freeze(["omp", "claude", "codex", "agy"]);
+/** `shared(KEY.agentsSort)` values; the first is what anything else reads as. */
+export const AGENT_SORTS = Object.freeze(["space", "priority"]);
 
 /** A fresh copy of the settings used when the file is absent. */
 export function defaultSettings() {
@@ -160,6 +188,9 @@ export function defaultSettings() {
     pdf: { zoom: "fit" },
     editor: "code",
     assistant: { folder: null, debugAgent: null },
+    features: { agentTasks: true, machineStats: true, usage: true },
+    stats: { interval: STATS_INTERVALS[0], remote: false },
+    usage: { sources: Object.fromEntries(USAGE_SOURCES.map((s) => [s, true])) },
   };
 }
 
@@ -171,6 +202,7 @@ const strings = (v) => (Array.isArray(v) ? v.filter((s) => typeof s === "string"
 const argvOrNull = (v) => (Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === "string" && s.trim() !== "") ? [...v] : null);
 const positive = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
 const positiveInt = (v) => (Number.isInteger(v) && v > 0 ? v : null);
+const bool = (v, d) => (typeof v === "boolean" ? v : d);
 
 /** v1 → v2: a file's own pins gain the Assistant once (pins it does not name read as the defaults, which hold it).
  *  A v2 file keeps the person's pins as they are. */
@@ -196,6 +228,10 @@ export function normalizeSettings(raw) {
   const routines = plain(r.routines);
   const pdf = plain(r.pdf);
   const assistant = plain(r.assistant);
+  const features = plain(r.features);
+  const stats = plain(r.stats);
+  const usage = plain(r.usage);
+  const sources = plain(usage.sources);
   return {
     ...r,
     version: SETTINGS_VERSION,
@@ -208,6 +244,24 @@ export function normalizeSettings(raw) {
     pdf: { ...pdf, zoom: PDF_ZOOMS.includes(pdf.zoom) ? pdf.zoom : d.pdf.zoom },
     editor: typeof r.editor === "string" && r.editor.trim() !== "" ? r.editor.trim() : d.editor,
     assistant: { ...assistant, folder: assistantFolder(assistant.folder), debugAgent: argvOrNull(assistant.debugAgent) },
+    features: {
+      ...features,
+      agentTasks: bool(features.agentTasks, d.features.agentTasks),
+      machineStats: bool(features.machineStats, d.features.machineStats),
+      usage: bool(features.usage, d.features.usage),
+    },
+    stats: {
+      ...stats,
+      interval: STATS_INTERVALS.includes(stats.interval) ? stats.interval : d.stats.interval,
+      remote: bool(stats.remote, d.stats.remote),
+    },
+    usage: {
+      ...usage,
+      sources: {
+        ...sources,
+        ...Object.fromEntries(USAGE_SOURCES.map((s) => [s, bool(sources[s], d.usage.sources[s])])),
+      },
+    },
   };
 }
 

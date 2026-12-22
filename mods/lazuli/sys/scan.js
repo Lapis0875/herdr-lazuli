@@ -18,7 +18,7 @@
 
 import { terminals, focused, agents, shared, setShared, exec, run, appHome, home, layout, notify, checking, window as appWindow } from "herdr";
 import * as store from "./store.js";
-import { STORE } from "./state.js";
+import { STORE, USAGE_SOURCES } from "./state.js";
 import { openPanel } from "./bus.js";
 import { t } from "../core/i18n.js";
 
@@ -71,6 +71,8 @@ async function scan(args, timeout) {
   if (out?.error || r.code !== 0) throw new Error(out?.error ?? (r.stderr || `scan.mjs exited ${r.code}`));
   return out;
 }
+
+export const runScan = scan;
 
 /** Merges a part into the "scan" store when it changed (each set rewrites the snapshot and re-renders). */
 function put(part) {
@@ -635,21 +637,27 @@ export function badge() {
 // ---------------------------------------------------------------------------------------------------------------------
 // Spend and past sessions.
 
-const usageState = { running: false, at: 0 };
+const usageState = { running: false, at: 0, sig: null };
 // The newest past sessions stay in this module, not in the store: the list is large, and the snapshot is rewritten
 // on every tree change. Relay devices read their own with scan.mjs.
 const sessionsState = { running: false, at: 0, value: null };
 
 /** Reads the week's spend (scan.mjs usage) into the store's `usage` unless it is younger than `maxAgeMs`. Home calls
- *  it when it opens (60 s); the watcher every 5 minutes. */
+ *  it when it opens (60 s); the watcher every 5 minutes. Tools turned off in `usage.sources` are passed as null roots,
+ *  and a source change skips `maxAgeMs`. */
 export function refreshUsage(cx, { maxAgeMs = 60000 } = {}) {
-  if (usageState.running || Date.now() - usageState.at < maxAgeMs) return;
+  const sources = store.settings().usage.sources;
+  const roots = {};
+  for (const tool of USAGE_SOURCES) if (sources[tool] === false) roots[tool] = null;
+  const sig = JSON.stringify(roots);
+  if (usageState.running || (sig === usageState.sig && Date.now() - usageState.at < maxAgeMs)) return;
   usageState.running = true;
+  usageState.sig = sig;
   const g = epoch;
   cx.spawn(async () => {
     let part;
     try {
-      part = { ...(await scan(["usage"], LONG_MS)), error: null };
+      part = { ...(await scan(["usage", JSON.stringify({ roots })], LONG_MS)), error: null };
     } catch (e) {
       part = { ...(scanValue().usage ?? {}), error: errText(e) };
     }
