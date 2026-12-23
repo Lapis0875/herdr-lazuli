@@ -37,6 +37,25 @@ export default {
   "settings.pins.up": "Move up",
   "settings.pins.down": "Move down",
 
+  "settings.agents.section": "Agent sidebar",
+  "settings.agents.tasks": "Show each agent's tasks under its row",
+  "settings.agents.tasksHint": "Read every 5 seconds from the session files of the agents on this Mac (omp, Claude Code, Codex) while the sidebar shows.",
+
+  "settings.stats.section": "Machine stats",
+  "settings.stats.on": "Show CPU, GPU, memory and disk under each machine",
+  "settings.stats.onHint": "Read while the window shows and the sidebar is open; while the window is in the background, each machine at most once a minute, and nothing while it is hidden. macmon, when installed, adds temperature and power.",
+  "settings.stats.interval": "Read every",
+  "settings.stats.intervalHint": "Seconds between two reads",
+  "settings.stats.seconds": "{n} s",
+  "settings.stats.remote": "Read the other machines too",
+  "settings.stats.remoteHint": "Runs a read-only shell script on each connected machine whose layout is ready. It changes nothing there. Off: this Mac only.",
+
+  "settings.usage.section": "Agent usage",
+  "settings.usage.on": "Read spend and limits",
+  "settings.usage.onHint": "Only from files on this Mac and the agents' terminal labels. Nothing is looked up online and no sign-in is used.",
+  "settings.usage.sources": "Usage sources",
+  "settings.usage.sourcesHint": "The tools whose transcripts and limits are read",
+
   "settings.assistant.section": "Assistant",
   "settings.assistant.folder": "Folder",
   "settings.assistant.folderHint": "Hermes runs in this folder, and the Assistant lists only the chats held there. Only folders on this Mac.",

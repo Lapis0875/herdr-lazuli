@@ -1,9 +1,9 @@
 // The palette's search index (ARCHITECTURE §4.4, DESIGN A4): lazuli's commands (the Assistant's `go:assistant` row
-// among them, K1, and herdr-relay's on/off while the Mac's relay chip offers them), Herdr's commands (with
-// herdr-caffeinate's when that mod is installed, DESIGN D3), layouts, the language, spaces, tabs, agents, PRs from the
-// gh store, to-dos, routines, the Assistant's chats in its folder, and past
-// sessions of OMP, Claude Code and Codex. `query(text)` ranks them; each result carries an action descriptor that
-// `perform(action)` runs, so the palette view only draws and picks.
+// among them, K1, the side panel tabs other mods declare in the layout, core/panel-ext.js, and herdr-relay's on/off
+// while the Mac's relay chip offers them), Herdr's commands (with herdr-caffeinate's when that mod is installed,
+// DESIGN D3), layouts, the language, spaces, tabs, agents, PRs from the gh store, to-dos, routines, the Assistant's
+// chats in its folder, and past sessions of OMP, Claude Code and Codex. `query(text)` ranks them; each result carries
+// an action descriptor that `perform(action)` runs, so the palette view only draws and picks.
 //
 // Action descriptors (plain data):
 //   {kind: "command" | "layout" | "place", run, args?, then?: [{run, args?}]}  → run(…) in order
@@ -12,10 +12,11 @@
 //   {kind: "session", run: "tab.new", args: {folder?, argv}}  resume in a new tab; `alt` on the result forks instead
 //   {kind: "command", run: "lazuli.target:assistant:<profile>:<session>"}      an Assistant chat, shown and selected
 
-import { commands, keys, layouts, spaces, agents, home, run } from "herdr";
+import { commands, keys, layout, layouts, spaces, agents, home, run } from "herdr";
 import { openApp } from "../views/apps/nav.js";
 import * as store from "./store.js";
-import { STORE, COMMANDS, MOD, LANGUAGE_SETTINGS } from "./state.js";
+import { STORE, COMMANDS, MOD, LANGUAGE_SETTINGS, NODE, PANELS } from "./state.js";
+import { findNode } from "./bus.js";
 import { refreshSessions, findSessions, sessionsOf } from "./scan.js";
 import * as assistant from "./assistant.js";
 import * as caffeinate from "./caffeinate.js";
@@ -23,7 +24,8 @@ import * as relay from "./relay.js";
 import { TOOLS, resumeArgv } from "../core/resume-tools.js";
 import { forkArgv } from "../core/agent-cmd.js";
 import { MOD as CAFFEINATE, commandKey } from "../core/caffeinate-chip.js";
-import { t } from "../core/i18n.js";
+import { panelExtensions } from "../core/panel-ext.js";
+import { language, t } from "../core/i18n.js";
 
 /** Group codes in the order an empty query lists them; the palette words them with `palette.group.<code>`. */
 export const GROUPS = Object.freeze(["lazuli", "places", "layout", "herdr", "language", "review", "mine", "merged", "todo", "routine", "session"]);
@@ -140,9 +142,21 @@ function lazuliEntries(bound) {
     if (UNLISTED.has(name)) continue;
     const action = `${MOD}.${name}`;
     out.push({ id: `cmd:${name}`, kind: "command", group: "lazuli", icon: "command", title: t(`palette.cmd.${name.replace(/:/g, ".")}`), hint: "", keys: bound.get(action) ?? null, words: name, action: { kind: "command", run: action } });
+    // The tabs other mods declare in the layout follow the last built-in side panel row.
+    if (name === `panel:${PANELS[PANELS.length - 1]}`) out.push(...panelEntries(bound));
   }
   out.push({ id: "cmd:work", kind: "command", group: "lazuli", icon: "terminal", title: t("palette.cmd.work"), hint: "", keys: null, words: "work", action: { kind: "command", ...SHOW_WORK } });
   return out;
+}
+
+/** The side panel tabs other mods declare in the shown layout's `panel-body` stack (core/panel-ext.js, docs/CONTRACTS.md
+ *  "Panel extensions"), in stack order: one row each, "Side panel: <label>", running `lazuli.panel:<id>` with the key
+ *  keys.json binds to that action. Nothing while the shown layout declares none. */
+function panelEntries(bound) {
+  return panelExtensions(findNode(layout(), NODE.panelBody), PANELS, language()).map((e) => {
+    const action = `${MOD}.panel:${e.id}`;
+    return { id: `cmd:panel:${e.id}`, kind: "command", group: "lazuli", icon: "command", title: t("palette.cmd.panel.ext", { name: e.label }), hint: "", keys: bound.get(action) ?? null, words: `panel:${e.id}`, action: { kind: "command", run: action } };
+  });
 }
 
 /** herdr-relay's actions (sys/relay.js): "Turn on" while it is off, "Turn off" while the bridge Herdr started runs;
@@ -194,7 +208,7 @@ function languageEntries() {
 function placeEntries() {
   const out = [];
   for (const s of spaces() ?? []) {
-    out.push({ id: `space:${s.id}`, kind: "place", group: "places", icon: "folder", title: s.name, hint: s.branch ?? "", status: s.status, words: `space ${s.branch ?? ""}`, action: { kind: "place", run: "space.select", args: { id: s.id }, then: [SHOW_WORK] } });
+    out.push({ id: `space:${s.id}`, kind: "place", group: "places", icon: "folder", title: s.name, hint: s.branch ?? "", status: s.status, space: s.id, words: `space ${s.branch ?? ""}`, action: { kind: "place", run: "space.select", args: { id: s.id }, then: [SHOW_WORK] } });
     // Every tab is found by its name; a lone tab named as its space would only repeat the space's own entry.
     const tabs = s.tabs ?? [];
     for (const tab of tabs) {

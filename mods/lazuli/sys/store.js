@@ -232,6 +232,15 @@ export function settings() {
   return lastSettings;
 }
 
+const settingsListeners = new Set();
+
+/** Calls `fn(next, prev)` after the live settings change (a write, or a load that differs), with both normalized.
+ *  It runs in whatever context changed them: never keep a cx for it. Returns a function that stops it. */
+export function onSettingsChange(fn) {
+  settingsListeners.add(fn);
+  return () => settingsListeners.delete(fn);
+}
+
 // Debug log: off unless settings.json has `"debug": true`. Keeps the last DEBUG_LINES lines in
 // data/lazuli/debug.log (rewritten whole; fs/promises has no append), for diagnosing live-window
 // behavior that console.log does not surface.
@@ -305,7 +314,17 @@ async function askSystemLanguage() {
 }
 
 function publishSettings(value) {
-  if (JSON.stringify(value) !== JSON.stringify(shared(KEY.settings))) setShared(KEY.settings, value);
+  const prev = settings();
+  if (JSON.stringify(value) !== JSON.stringify(shared(KEY.settings))) {
+    setShared(KEY.settings, value);
+    for (const fn of [...settingsListeners]) {
+      try {
+        fn(value, prev);
+      } catch (e) {
+        log(`settings listener failed: ${errText(e)}`);
+      }
+    }
+  }
   applyLanguage(value);
   return value;
 }

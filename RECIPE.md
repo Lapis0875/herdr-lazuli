@@ -15,7 +15,8 @@ B3), the module design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), the modu
 `layouts/lazuli.json`, root attributes: `"titlebar": "none"`, `"traffic_lights": [12, 16]`, `"background": "canvas"`,
 `"terminal_padding": [14, 12]`, a 1 px `border` divider, `"preview": "layouts/lazuli.svg"`,
 `"theme": {"light": "lazuli-light", "dark": "lazuli-dark"}` and `"ui_font": "Pretendard"`. `lazuli {view: …}` below is
-the mod `lazuli` with those props; a card is radius 10 on `background`.
+the mod `lazuli` with those props; a card is radius 10 on `background`. The `work` row is the sheet: no card below it,
+since a radius, border or shadow on it or any node under it turns Herdr's corner cut off without an error.
 
 ```text
 root  row
@@ -25,8 +26,8 @@ root  row
 │  ├─ nav             weight 1 · min 120               lazuli {view: sidebar}
 │  └─ sidebar-footer  69 px                            lazuli {view: sidebar, footer: true}
 └─ main-area  column · resizable false
-   ├─ topbar  row · 42 px
-   │  ├─ tabs  window_drag                              tabs (Herdr's)
+   ├─ topbar  row · 46 px
+   │  ├─ tabs  window_drag                              lazuli {view: tabs, inset: 8}   (inset = body padding)
    │  └─ bell  52 px · window_drag                      lazuli {view: bell}
    ├─ body  row · padding [0, 8] · gap 8
    │  ├─ center  stack · active home
@@ -35,15 +36,16 @@ root  row
    │  │  │  └─ home-agent  column · hidden · 600 px (360–1100)
    │  │  │     └─ home-agent-card  card: home-agent-head 34 px lazuli {view: agent-head, place: home}
    │  │  │                               home-agent-term       {agent: focused}
-   │  │  ├─ work  row · gap 8
+   │  │  ├─ work  row · background · corners 10 cut on canvas · 1 px border divider   (the sheet)
    │  │  │  ├─ view  stack · active main
-   │  │  │  │  ├─ main   {tab: active, pane: {…, header: lazuli {view: pane-head}}}
-   │  │  │  │  └─ agent  card: agent-head 34 px lazuli {view: agent-head, place: work}; agent-term {agent: focused}
-   │  │  │  └─ panel  row · hidden · 420 px (280–900) · card
+   │  │  │  │  ├─ main   background border · {tab: active, pane: {gap 1, borders in background, accent focus,
+   │  │  │  │  │          focus_lone false, veil 0.15, header 32 px: lazuli {view: pane-head}, program_background}}
+   │  │  │  │  └─ agent  column: agent-head 34 px lazuli {view: agent-head, place: work}; agent-term {agent: focused}
+   │  │  │  └─ panel  row · hidden · 420 px (280–900) · padding [1, 0]
    │  │  │     └─ panel-body  stack · active files
    │  │  │        ├─ review    lazuli {view: review}
    │  │  │        ├─ files     lazuli {view: files}
-   │  │  │        ├─ changes   changes (Herdr's)
+   │  │  │        ├─ changes   changes (Herdr's) {bare: true}
    │  │  │        └─ tree      lazuli {view: tree}
    │  │  ├─ inbox     card                               lazuli {view: inbox}
    │  │  ├─ todo      card                               lazuli {view: todo}
@@ -52,9 +54,9 @@ root  row
    └─ status  34 px                                      lazuli {view: status}
 ```
 
-Other views open as overlays (`openOverlay`) or tabs: `palette`, `quickopen`, `settings`, `menu`, `recap`, `queue`
-(as a dialog), `run`, `transcript`, `file` (a file tab, `tab.new`) and `gallery` (every `ui/kit.js` component, for
-screenshots).
+Other views open as overlays (`openOverlay`) or tabs: `palette`, `quickopen`, `settings`, `menu`, `space-mark` (a
+space's color and icon picker), `recap`, `queue` (as a dialog), `run`, `transcript`, `file` (a file tab, `tab.new`) and
+`gallery` (every `ui/kit.js` component, for screenshots).
 
 ### The mod
 
@@ -105,9 +107,11 @@ node --test tests/i18n.test.mjs   # one file
 
 The tests cover the pure logic in `core/`, the Node programs in `bin/`, and the structure: `purity.test.mjs` (no
 platform imports in `core/`), `layout.test.mjs` (unique ids, every `view` in `VIEWS`, every `keys.json` action in the
-command table, the Files tab as the panel default, the rail outside the panel), `theme.test.mjs` (contrast of each
-text/background pair, 16 ANSI colors), `i18n.test.mjs` (both languages have the same keys and placeholders, no empty
-text), `relay-profile.test.mjs` (the relay profile, and every script it names exists).
+command table, the Files tab as the panel default, the rail outside the panel, the sheet's corner-cut rules),
+`theme.test.mjs` (contrast of each text/background pair, 16 ANSI colors), `i18n.test.mjs` (both languages have the same
+keys and placeholders, no empty text), `relay-profile.test.mjs` (the relay profile, and every script it names exists),
+and for the sheet and space marks `ink.test.mjs`, `tab-label.test.mjs`, `space-mark.test.mjs` and
+`panel-memory.test.mjs`.
 
 ### `herdr-app check`
 

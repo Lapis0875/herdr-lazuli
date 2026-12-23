@@ -31,16 +31,17 @@ Every file targets under 600 lines. `core/` is pure (see §9).
 |---|---|
 | `mods/lazuli/` | `main.js`: View class, `VIEWS` registry, command pump · `mod.json`: `{"place":"none","focusable":true}` · `package.json`: `{"type":"module"}` so Node loads `core/*.js` |
 | `mods/lazuli/core/` (data) | `gh-map.js`: GraphQL answer → PR/CI rows · `ticket.js`: ticket link from PR body or branch · `stage.js`: agent stage · `todo-doc.js`: to-do parser/writer · `queue-doc.js`: queue edits and prompt joining · `spend.js` + `pricing.js`: usage → USD · `ledger.js`: working-time stretches |
+| `mods/lazuli/core/` (agents, machines, usage; §14) | `attention.js`: the Agent Sidebar's sections and order, seen marks · `agent-tasks.js`: agent task lists from transcripts · `machine-stats.js`: the stats scripts (copied from herdr-powertools) and their parser · `limits.js`: subscription limits and their forecast · `vitals.js`: context %, model and effort from labels and transcripts, the office role |
 | `mods/lazuli/core/` (routines, agents) | `routine-file.js`: front matter, `when`, cron · `routine-sched.js`: schedule/catch-up/finish reducer · `agent-cmd.js`: run/resume/fork argv and output parsing per tool · `resume-tools.js`: port of `lh-resume-tools.js` · `migrate-plan.js`: pure migration plan |
-| `mods/lazuli/core/` (files) | `paths.js`: kind/mode table (B3), tilde, dedupe key, name rules · `tabs-reg.js`: tab registry reducer · `drafts.js`: draft naming and banner decision · `fuzzy.js`: quick-open scoring · `md-tree.js`: marked tokens → render tree · `lru.js`: cache eviction order · `proto.js`: line-JSON framing and message validators |
-| `mods/lazuli/core/` (i18n) | `i18n.js`: `t(key, vars)`, language resolution · `catalog/index.js`: merges fragments · `catalog/<area>.en.js`, `<area>.ko.js` for areas `common shell home inbox todo routines review files tree filetab palette settings gallery viewer assistant` |
+| `mods/lazuli/core/` (files) | `paths.js`: kind/mode table (B3), tilde, dedupe key, name rules · `tabs-reg.js`: tab registry reducer · `drafts.js`: draft naming and banner decision · `fuzzy.js`: quick-open scoring · `md-tree.js`: marked tokens → render tree · `lru.js`: cache eviction order · `proto.js`: line-JSON framing and message validators · `files-drop.js`: where an outside drop lands, its refusals and what its copy answered · `tab-drag.js`: where the dragged tab's ghost goes and where a drop moves it |
+| `mods/lazuli/core/` (i18n) | `i18n.js`: `t(key, vars)`, language resolution · `catalog/index.js`: merges fragments · `catalog/<area>.en.js`, `<area>.ko.js` for areas `common shell home inbox todo routines review files tree filetab palette settings gallery viewer assistant agents stats usage` |
 | `mods/lazuli/core/` (Assistant, §13) | `acp-wire.js`: ACP messages, the bridge's line protocol, discovery, in-flight tracker, stderr filter · `assistant-agents.js`: agent adapters (Hermes; Nod planned) · `assistant-chat.js`: chat reducer · `assistant-list.js`: list model and Hermes's session query |
-| `mods/lazuli/sys/` | `store.js`: in-memory store, snapshots, settings file · `state.js`: shared-key names · `bus.js`: command table · `gh.js` · `fleet.js` · `scan.js` · `runner.js` · `routines.js` · `queue.js` · `resume.js` · `notify.js` · `migrate.js` · `sidecars.js` (pdfd build/launch) · `filetabs.js` (open, dedupe, own-tab resolution) · `search.js` (palette index) · Assistant (§13): `assistant.js` (service), `assistant-bridge.js` (bridge launch, reuse, reaping), `assistant-sessions.js` (profiles, `state.db` rows, folder files), `acp-client.js` (one bridge connection) |
+| `mods/lazuli/sys/` | `store.js`: in-memory store, snapshots, settings file · `state.js`: shared-key names · `bus.js`: command table · `gh.js` · `fleet.js` · `scan.js` · `runner.js` · `routines.js` · `queue.js` · `resume.js` · `notify.js` · `migrate.js` · `sidecars.js` (pdfd build/launch) · `filetabs.js` (open, dedupe, own-tab resolution) · `search.js` (palette index) · Assistant (§13): `assistant.js` (service), `assistant-bridge.js` (bridge launch, reuse, reaping), `assistant-sessions.js` (profiles, `state.db` rows, folder files), `acp-client.js` (one bridge connection) · collectors (§14): `agent-tasks.js`, `vitals.js`, `limits.js`, `machine-stats.js` |
 | `mods/lazuli/ui/` | `tokens.js`: token contract (§11) · `kit.js`: Button, Icon, Row, Badge, Field, Tabs, Menu, Empty, Spinner, Kbd, Banner · `icons/*.svg`: Lucide subset · `logo.svg` |
-| `mods/lazuli/views/` (shell) | `brand.js` · `sidebar.js` · `bell.js` · `status.js` (also hosts services) · `activity.js` · `pane-head.js` · `agent-head.js` · `palette.js` · `quickopen.js` · `settings.js` · `menu.js` · `placeholder.js` |
-| `mods/lazuli/views/` (apps, panels) | `home.js` · `inbox.js` · `inbox-detail.js` · `todo.js` · `routines.js` · `routine-form.js` · `queue.js` · `recap.js` · `review.js` · `diff.js` · `files-tree.js` · `files-ops.js` · `tree.js` · `run.js` · `transcript.js` · Assistant (§13): `assistant.js` (chat), `assistant-list.js`, `assistant-info.js`, `assistant/` (`transcript`, `cards`, `composer`, `gate`, `list-parts`, `model`, `diff`, `folder`, `common`, `sample`) |
+| `mods/lazuli/views/` (shell) | `brand.js` · `sidebar.js` · `bell.js` · `status.js` (also hosts services) · `activity.js` · `pane-head.js` · `agent-head.js` · `palette.js` · `quickopen.js` · `settings.js` · `menu.js` · `placeholder.js` · §14: `shell/agent-list.js` (the sorts, task rows, context %), `shell/machine-stats.js` (stats row), `machine-card.js` (stats card) |
+| `mods/lazuli/views/` (apps, panels) | `home.js` · `inbox.js` · `inbox-detail.js` · `todo.js` · `routines.js` · `routine-form.js` · `queue.js` · `recap.js` · `review.js` · `diff.js` · `files-tree.js` · `files-ops.js` · `tree.js` · `run.js` · `transcript.js` · Assistant (§13): `assistant.js` (chat), `assistant-list.js`, `assistant-info.js`, `assistant/` (`transcript`, `cards`, `composer`, `gate`, `list-parts`, `model`, `diff`, `folder`, `common`, `sample`) · Usage (§14): `usage.js`, `usage/` (`open`, `model`, `parts`, `spend`, `limits`, `chip`) |
 | `mods/lazuli/file/` | `model.js`: load/save/conflict/draft state machine (no elements) · `file-tab.js`: tab view, toolbar, mode switch · `md-view.js` · `pdf-view.js` · `pdf-client.js`: TCP client · `image-view.js` · `html-fallback.js` · `info-card.js` |
-| `mods/lazuli/bin/` | `scan.mjs`: transcript reader (tree, detail, run, call, transcript, usage, sessions) · `run-agent.mjs`: headless run wrapper · `html-view.mjs`: terminal HTML viewer · `chrome-broker.mjs` · `pdfd.swift` · `acp-bridge.mjs`: the Assistant's ACP bridge (§13) · `lib/cdp.mjs`, `lib/kitty.mjs`, `lib/static-server.mjs`, `lib/md-page.mjs` |
+| `mods/lazuli/bin/` | `scan.mjs`: transcript reader (tree, detail, run, call, transcript, usage, sessions, and for §14 tasks, vitals, limits) · `run-agent.mjs`: headless run wrapper · `html-view.mjs`: terminal HTML viewer · `chrome-broker.mjs` · `pdfd.swift` · `acp-bridge.mjs`: the Assistant's ACP bridge (§13) · `lib/cdp.mjs`, `lib/kitty.mjs`, `lib/static-server.mjs`, `lib/md-page.mjs` |
 | `mods/lazuli/vendor/`, `omp/` | `vendor/marked.esm.js` + `vendor/marked.LICENSE` · `omp/lazuli-tree.ts` (renamed extension, D1) |
 | `layouts/`, `themes/` | `layouts/lazuli.json` · `layouts/lazuli.svg` · `themes/lazuli-light.json` · `themes/lazuli-dark.json` |
 | `relay/` | `lazuli.profile.json` (§8) |
@@ -61,9 +62,9 @@ Every file targets under 600 lines. `core/` is pure (see §9).
 | View registry | `main.js` picks `VIEWS[props().view] ?? Placeholder`, calls `view.init(props, cx)`, and forwards `render` and `close`. Same shape as `REF lstack-herdr-cockpit/main.js:36-58`, but hand-written. |
 | Command pump | Each copy loops on `nextCommand()` and calls `bus.dispatch(command, view, cx)`. `key:<keystroke>` goes to `view.key()` (test hook). |
 | Command ownership | Window-wide commands are handled only by the `status` copy, which is always shown and exists once per layout (F2). `file-mode` is handled by the `file` copy whose `tab === focused().tab`. ⌘S is an `on_key_down` inside the editor, not a `keys.json` entry. |
-| Services | The `status` copy starts every service in `init`, guarded by `checking()`: gh poll, fleet, routines tick, resume, queue, the Assistant (reconnects only, §13), notify, migration, pdfd build, ledger, the herdr-relay status reads (§8.1). |
+| Services | The `status` copy starts every service in `init`, guarded by `checking()`: gh poll, fleet, routines tick, resume, queue, the Assistant (reconnects only, §13), notify, migration, pdfd build, ledger, the herdr-relay status reads (§8.1), and the agent tasks, vitals, limits and machine stats collectors (§14). |
 | Store | `sys/store.js` holds a module-level map (F3). After a change the owner writes `H/data/lazuli/snap/<name>.json` and bumps `shared("lazuli.rev")[name]`, which re-renders every copy. Snapshots also give a warm start and feed relay devices (§8). |
-| Settings | `H/data/lazuli/settings.json`: `{version:2, language:"system"|"ko"|"en", agent:{command:["omp"], model?}, notifications:{system:true}, gh:{org?:[], pollSec:120}, routines:{maxParallel:3}, pins:[…], pdf:{zoom:"fit"}, editor:"code", assistant:{folder:null, debugAgent:null}}`. A version 1 file gains `"assistant"` in its own `pins` once and is written back as version 2. The live copy is `shared("lazuli.settings")`, so a change applies at once (C3). |
+| Settings | `H/data/lazuli/settings.json`: `{version:2, language:"system"|"ko"|"en", agent:{command:["omp"], model?}, notifications:{system:true}, gh:{org?:[], pollSec:120}, routines:{maxParallel:3}, pins:[…], pdf:{zoom:"fit"}, editor:"code", assistant:{folder:null, debugAgent:null}, features:{agentTasks:true, machineStats:true, usage:true}, stats:{interval:10, remote:false}, usage:{sources:{omp:true, claude:true, codex:true, agy:true}}}`. A version 1 file gains `"assistant"` in its own `pins` once and is written back as version 2; a file without the §14 fields reads them as defaults and is not written. The live copy is `shared("lazuli.settings")`, so a change applies at once (C3). |
 | i18n | Flat keys per fragment, `{name}` placeholders, fallback ko → en → key. `"system"` resolves once with `exec("defaults", ["read","-g","AppleLanguages"])`: first entry starting `ko` → Korean. AI prompts append "Answer in Korean/English" from the setting. |
 | Theme | Views never call `theme()` directly; they call `tokens()` from `ui/tokens.js` (§11). |
 
@@ -74,6 +75,7 @@ Commands (`keys.json` section `layout:lazuli`, D2):
 | ⇧⌘P | `lazuli.palette` | status | `openOverlay({mod:"lazuli", props:{view:"palette"}, kind:"dialog"})` |
 | ⌥⌘0 | `lazuli.home` | status | `layout.select {stack:"center"}` home ↔ work |
 | ⌥⌘1/2/3/4 | `lazuli.go:inbox` / `go:todo` / `go:routines` / `go:assistant` | status | `layout.select {stack:"center", child}` |
+| ⌥⌘5 | `lazuli.go:usage` | status | the Usage screen in the center and a read of data over a minute old (§14) |
 | ⌥⌘A | `lazuli.agent-view` | status | `layout.select {stack:"view"}` main ↔ agent |
 | ⌥⌘B | `lazuli.panel` | status | `layout.toggle {id:"panel"}` |
 | ⌘1/2/3/4 | `lazuli.panel:review` / `files` / `changes` / `tree` | status | select in `panel-body` and show; hide if already shown |
@@ -84,6 +86,8 @@ Commands (`keys.json` section `layout:lazuli`, D2):
 | ⌥⌘R | `lazuli.resume` | status | retry pending restores (§7) |
 | ⌘G, ⌘L | `lazuli.pr`, `lazuli.ticket` | status | `exec("open", [url])` |
 | — | `lazuli.relay:on`, `relay:off`, `relay:status` | status | herdr-relay on, off, read now (§8.1); the status chip's menu and the palette run them |
+| — | `lazuli.space-mark` | status | color and icon picker for the active space, as a dialog (`sys/space-marks.js` `openPicker`; DESIGN F5); the palette runs it |
+| — | `lazuli.agents.sort` | status | the sidebar's other sort, Spaces ↔ Agents (§14); the palette runs it |
 
 Shared keys (all under `lazuli.`):
 
@@ -93,9 +97,22 @@ Shared keys (all under `lazuli.`):
 | `settings` | live settings object |
 | `tabs` | file-tab registry (§6), persisted |
 | `snooze` | `{address: untilMs}` |
-| `seen` | attention already looked at |
+| `seen` | `{address: ms}`: when each agent was last in front while the window was active (§14) |
 | `pdfd` | `{state:"absent"|"building"|"ready"|"failed", bin, reason}` |
 | `assistant.ui` | `{v:1, folder, selected:{agent, profile, session}|null, collapsed:[profile]}` (§13) |
+| `space.icons` | `{[spaceId]: iconName}`: each space's icon, one of `SPACE_ICONS` (DESIGN F5) |
+| `panels` | `{[spaceId]: "review"|"files"|"changes"|"tree"|null}`: the side panel each space last showed (DESIGN F4) |
+| `agents.sort` | `"space"` or `"priority"`: the sidebar's sort (§14) |
+| `stats` | `{v:1, machines:{[machine \| ""]: Sample}}`: the last machine stats reads (§14) |
+| `vitals` | `{v:1, at, by:{[address]:{contextPct, model, effort, at}}}`: published for lazuli-office (§14) |
+| `limits` | `{v:1, at, list:[{tool, window, usedPct, resetsAt, at}]}`: published for lazuli-office (§14) |
+
+One Herdr key is read and written on purpose: `space.colors` (`HERDR_KEY.spaceColors`), `{[spaceId]: "ansi1".."ansi6" |
+"#rrggbb"}`, the map Herdr's `sheet-side` mod keeps, so switching between lazuli and Herdr's `main` layout keeps each
+space's color. lazuli writes only the six tokens and never drops a value it does not know; entries of gone spaces are
+removed once their machine's layout is ready (`core/space-mark.js` `planMarks`).
+
+One key of another mod is read, never written: `lazuli-office.roles` (`PEER_KEY.officeRoles`, §14).
 
 ## 3. `layouts/lazuli.json`
 
@@ -109,8 +126,8 @@ root
 │   ├─ nav             block weight1 min120   → lazuli {view:"sidebar"}
 │   └─ sidebar-footer  block px69             → lazuli {view:"sidebar", footer:true}   (replaces the shipped footer; keeps its functions)
 └─ main-area  column, resizable false
-    ├─ topbar  row px42
-    │   ├─ tabs  block window_drag → tabs   (shipped)
+    ├─ topbar  row px46
+    │   ├─ tabs  block window_drag → lazuli {view:"tabs", inset:8}   (inset = body padding[1]; DESIGN F1)
     │   └─ bell  block px52 window_drag → lazuli {view:"bell"}
     ├─ body  row, resizable false                       ← owner decision 2026-11-19: rail always visible (DESIGN D3)
     │   ├─ center  stack active "home", padding 8
@@ -120,29 +137,32 @@ root
     │   │   │       └─ home-agent-card  column card
     │   │   │           ├─ home-agent-head  px34 → lazuli {view:"agent-head", place:"home"}
     │   │   │           └─ home-agent-term  → {agent:"focused"}
-    │   │   ├─ work  row gap8
+    │   │   ├─ work  row = the sheet: bg background, corners {radii:[10,10,10,10], outside:"canvas"},
+    │   │   │   divider {1,"border"}; no radius, border or shadow on it or below it (DESIGN F2)
     │   │   │   ├─ view  stack active "main"
-    │   │   │   │   ├─ main   → {tab:"active", pane:{gap:8, radius:10, background:"background", lone:true,
-    │   │   │   │   │            border:{1,"border"}, focus:{1,"accent"},
-    │   │   │   │   │            header:{content: lazuli {view:"pane-head"}, height:30, position:"top", reveal:"always"}}}
-    │   │   │   │   └─ agent  column card
+    │   │   │   │   ├─ main   bg border → {tab:"active", pane:{gap:1, background:"background", lone:true,
+    │   │   │   │   │            border:{1,"background"}, focus:{1,"accent"}, focus_lone:false, veil:0.15,
+    │   │   │   │   │            header:{content: lazuli {view:"pane-head"}, program_background:true, height:32,
+    │   │   │   │   │                    position:"top", reveal:"always"}}}
+    │   │   │   │   └─ agent  column
     │   │   │   │       ├─ agent-head  px34 → lazuli {view:"agent-head", place:"work"}
     │   │   │   │       └─ agent-term  → {agent:"focused"}
-    │   │   │   └─ panel  row hidden px420 min280 max900 card
+    │   │   │   └─ panel  row hidden px420 min280 max900 padding [1,0]
     │   │   │       └─ panel-body  stack active "files"          ← default right panel (D3)
     │   │   │           ├─ review   → lazuli {view:"review"}
     │   │   │           ├─ files    → lazuli {view:"files"}
-    │   │   │           ├─ changes  → changes   (shipped)
+    │   │   │           ├─ changes  → changes {bare:true}   (shipped)
     │   │   │           └─ tree     → lazuli {view:"tree"}
     │   │   ├─ inbox     block card → lazuli {view:"inbox"}
     │   │   ├─ todo      block card → lazuli {view:"todo"}
     │   │   ├─ routines  block card → lazuli {view:"routines"}
-    │   │   └─ assistant  row gap8                                   (§13)
-    │   │       ├─ assistant-list  block px260 min220 max420 card → lazuli {view:"assistant-list"}
-    │   │       ├─ assistant-chat  block weight1 min360 card       → lazuli {view:"assistant"}
-    │   │       └─ assistant-side  column px300 min260 max560 gap8
-    │   │           ├─ assistant-info   block px188 card  → lazuli {view:"assistant-info"}
-    │   │           └─ assistant-files  block weight1 card → lazuli {view:"files", scope:"assistant", block:"assistant-files"}
+    │   │   ├─ assistant  row gap8                                   (§13)
+    │   │   │   ├─ assistant-list  block px260 min220 max420 card → lazuli {view:"assistant-list"}
+    │   │   │   ├─ assistant-chat  block weight1 min360 card       → lazuli {view:"assistant"}
+    │   │   │   └─ assistant-side  column px300 min260 max560 gap8
+    │   │   │       ├─ assistant-info   block px188 card  → lazuli {view:"assistant-info"}
+    │   │   │       └─ assistant-files  block weight1 card → lazuli {view:"files", scope:"assistant", block:"assistant-files"}
+    │   │   └─ usage     block card → lazuli {view:"usage"}            (§14)
     │   └─ activity  block px44 → lazuli {view:"activity", stack:"panel-body"}   (visible on every center view)
     └─ status  block px34 → lazuli {view:"status"}
 ```
@@ -150,7 +170,9 @@ root
 - "card" means `radius:10`, `border:{width:1,color:"border"}`, `background:"background"`, `shadow:"sm"`.
 - Ids, sizes and nesting come from `layouts/lstack-herdr.json` minus the A2 blocks (`show`, `runbook-panel`, `runbook`, `meetings`, `monitor`, `mail`).
 - The pane header copy gets `props().pane` and `props().terminal` (`H/AGENTS.md` Pane frames). For a mod pane it shows the file's name from the registry.
-- Decision: `brand` becomes a lazuli view (logo, C2); `tabs`, `changes` and the footer stay Herdr's shipped mods.
+- Decision: `brand` becomes a lazuli view (logo, C2); `changes` and the footer stay Herdr's shipped mods. The tab row was
+  Herdr's shipped `tabs` mod until DESIGN F1 (2026-12-04) made it lazuli's `tabs` view; the `+` button still opens
+  Herdr's shipped `new-menu`.
 
 ## 4. Data layer
 
@@ -190,10 +212,12 @@ root
 | OMP | `~/.omp/agent/sessions/<cwd-slug>/<time>_<id>.jsonl` (subagents in a folder beside it) | `message.usage` on assistant messages; `type:"model_usage"` records | `usage.cost.total` |
 | Claude Code | `~/.claude/projects/<cwd-slug>/<session>.jsonl` (skip `agent-*`) | `message.usage`, de-duplicated by `message.id` + `requestId` (streamed replies repeat it, `UP core/src/transcripts.rs:694`) | tokens × `core/pricing.js` (per-model table; unknown model → tokens only, marked "unpriced") |
 | Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` and `.jsonl.zst` | last `token_count` → `payload.info.total_token_usage` | tokens × pricing; `.zst` read with `zstd -dc`, else counted as skipped |
+| agy (Antigravity CLI) | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` | `PLANNER_RESPONSE` records, once per `step_index` | tokens × pricing; Gemini models have no row, so they stay unpriced |
 
-- `scan.mjs usage` reads incrementally (byte offset per file in `~/.cache/lazuli/usage-cache.json`) and prints `{today, week, days[7], byTool, byModel, unpriced, skipped}`.
+- `scan.mjs usage` reads incrementally (byte offset per file in `~/.cache/lazuli/usage-cache.json`) and prints `{today, week, days[7], byTool, byModel, unpriced, skipped}`; `byTool` holds `omp`, `claude`, `codex` and `agy`, and a `roots.<tool>: null` skips a tool (`usage.sources`).
 - `scan.mjs sessions` builds `~/.cache/lazuli/sessions-index.json`: `[{tool, id, path, cwd, title, first, last, model}]`, refreshed by (size, mtime).
 - `tree`, `detail`, `run`, `call`, `transcript` keep the behavior of `REF lstack-herdr/components/lh-scan.mjs`, with the cache moved to `~/.cache/lazuli/`.
+- `tasks`, `vitals` and `limits` serve the §14 collectors.
 
 ### 4.4 Palette index (`sys/search.js`)
 
@@ -478,10 +502,13 @@ decided on a fresh read and confirmed by reading again:
 | other pure logic | `todo-doc.test.mjs`, `queue-doc.test.mjs`, `spend.test.mjs`, `agent-cmd.test.mjs`, `resume-tools.test.mjs`, `md-tree.test.mjs`, `lru.test.mjs`, `proto.test.mjs` | upstream to-do and queue cases; Claude duplicate usage lines counted once; unknown model unpriced; argv per tool; a partial JSON line held until complete; oversized line refused |
 | structure | `purity.test.mjs`, `layout.test.mjs`, `theme.test.mjs`, `relay-profile.test.mjs`, `static-server.test.mjs` | forbidden imports in `core/`; unique layout ids; every `view` exists in `VIEWS`; every `keys.json` action is in the bus table; `panel-body.active === "files"`; the Assistant's center child, columns, views and ⌥⌘4; the settings 1→2 pins migration; contrast ≥ 4.5 for each text/background token pair; 16 ANSI colors; profile scripts exist; `..` and a wrong `Host` are refused |
 | Assistant (§13) | `acp-wire.test.mjs`, `assistant-agents.test.mjs`, `assistant-chat.test.mjs`, `assistant-list.test.mjs`, `assistant-sessions-sql.test.mjs`, `assistant-owned-sessions.test.mjs`, `acp-bridge.test.mjs`, `fake-acp-agent.test.mjs` | the chat reducer's eleven rules with deadlines at 59,999/60,000/60,001 ms, approval buttons by option id, a reply-less turn failing with its agent error or no-reply, and a running turn applied again after a load showing once; cwd equality, firmlink short forms, hidden profiles, `default` first, Nod last, UI state of another folder reset; argv always with `-p`; discovery reuse by profile, folder, Herdr and agent argv; the tracker's turns and loads; stderr lines redacted and Hermes's error lines read as agent errors; the bridge's auth, file modes, token kept out of the log, loopback, hello, replay and `gap`, a stream that starts over with `turns`, `agent-error` records, `replaced`, ping, idle exit and none with a prompt or approval open, Herdr gone within 5 s (12 s with a running prompt), SIGHUP, agent crash, a 5 MiB burst in order, a 16 MiB line dropped; the session query on a WAL database built from Hermes's schema and a missing column read as `schema`; Hermes local sessions: only the owned ones read by id (legacy and gateway schemas, outside the 1,000-row limit, archived ones flagged), other folders', profiles' and editors' local chats hidden, an owned chat selected and loaded with its usage after a reload; with `start` then `open` and the inventory held back, a reload during the chat's first turn keeps it selected and loads it with its transcript and cost without a select call, a newer selection wins, and one Hermes has no session for, archived, moved or owned elsewhere is not kept; with a fake gateway that loses a running prompt's answer to a load (la-c13), a reload mid-turn sends no load until the answer, streams the turn once, then loads once (one transcript, idle, cost), a select or Stop without the answer keeps the turn running, identical repeated turns stay two, and an ACP chat still loads mid-turn; every fake-agent row against the recorded Hermes shapes |
+| sheet and space marks (DESIGN F) | `ink.test.mjs`, `tab-label.test.mjs`, `space-mark.test.mjs`, `panel-memory.test.mjs`, `layout.test.mjs` | ink on black, white and the theme backgrounds with AA-contrast secondary text; tab labels from live agent titles, never a terminal address, program name or path; least-used color order and the home space skipped; icon > emoji > letter with keycaps, flags, ZWJ and skin tones; palette hits moved by UTF-16 length past a dropped emoji; cleanup only on ready machines, unknown values kept, idempotent and non-mutating; panel restore, a kept child missing from the layout, the 1,000 ms pending window, an explicit open across a switch winning over the restore (also with a late space update), gone spaces pruned; the corner-cut rules (no radius, border or shadow under `work`; `outside` = root background), `inset` = body padding, `changes` bare, no shipped `tabs` mod |
+| Agent Sidebar, Machine Stats, Agent Usage (§14) | `attention.test.mjs`, `agent-tasks.test.mjs`, `machine-stats.test.mjs`, `limits.test.mjs`, `vitals.test.mjs`, `spend-agy.test.mjs`, `scan-tasks.test.mjs`, `scan-vitals.test.mjs`, `scan-limits.test.mjs`, `stats-service.test.mjs` | Needs you oldest first and the others newest first, unseen before seen, snooze to Idle, seen marks pruned to live agents; the three task-list formats with broken lines, cleared lists and Codex code-mode calls never evaluated, the 8-line window; partial script output nulling one figure only, the 70/85 and 85/95 marks, samples 3 minutes old dropped; a passed reset reading 0 %, one entry per tool and window, the forecast's levels; label percents, context from each tool's records, `<synthetic>` Claude replies ignored, the 60 s heartbeat, other `v` values read as absent, the role cut to 40 Unicode code points; agy spend once per step and Gemini unpriced; the scanner on temporary homes: session lookup by id, pid and the one-agent cwd rule, `.jsonl.zst` through `zstd -dc`, Claude's `sessions/` and `tasks/` beside its root, agy's presence lock, token-named files never read, skipped sources `absent`; the stats service with a fake host: no exec with no window, a hidden one or nav hidden, a window that shows but is not active read at once and then not again before 60 s, `uname` once, `full` until a good read, remote machines only when allowed and ready, the backoff steps, the heartbeat |
 
 **Live window** (`docs/TESTING.md`, owner: testcode-writer):
-1. Start a second Herdr with a scratch home: `HERDR_APP_HOME=/tmp/lazuli-home`, with `mods/lazuli`, the layout, themes and keys copied in. [INFERENCE] a second instance per home works; S6 confirms it.
-2. `herdr-app check /tmp/lazuli-home/mods/lazuli` must pass.
+1. Use the owner's running Herdr window with lazuli installed in the live app home; never a second window or a scratch
+   `HERDR_APP_HOME`, since instances share herdr-core's document (`docs/TESTING.md` line 3).
+2. `herdr-app check ~/.config/herdr-app/mods/lazuli` must pass.
 3. Drive scenarios with `herdr-app do lazuli.<command>` and `lazuli.key:<keystroke>`; read `herdr-app status`; save evidence with `herdr-app shot <file>.png`.
 4. Relay: load the profile with the `ProfileSet.load` snippet of `RELAY PROFILES.md` §9, then check that the base screens render on a device.
 
@@ -879,3 +906,87 @@ snapshot or `shared.json`.
 (`tests/fixtures/acp/hermes-0.17.0.json`), so the bridge, the service and the views run without a model; the first
 word of a prompt picks its behavior (CONTRACTS "Fake ACP agent"). Live checks point `assistant.debugAgent` at it
 (`docs/TESTING.md`, Assistant). The unit tests are in §9.
+
+## 14. Agent Sidebar, Machine Stats, Agent Usage and lazuli-office (DESIGN G, 2026-12-21)
+
+Rebuilt after herdr-powertools commit `2b4ec19` (Apache-2.0): its `mark-agents-unread`, `machine-stats` and
+`agent-usage` mods. Only the machine stats scripts are copied (THIRD_PARTY_NOTICES); the rest is written for lazuli.
+Module contracts: CONTRACTS "Agent Sidebar, Machine Stats, Agent Usage and lazuli-office".
+
+### 14.1 Data flow
+
+```
+Herdr: agents(), terminals() (labels, foreground pid/cwd, lazuli-tree record), machines(), window()
+   │
+   ▼  status copy (views/shell/services.js), each collector gated on the window and its setting
+sys/agent-tasks.js   5 s   ── node scan.mjs tasks ──►  STORE.tasks (no snapshot)   + shared lazuli.seen
+sys/vitals.js       15 s   ── node scan.mjs vitals ─►  module map (vitalsOf)       + shared lazuli.vitals
+sys/limits.js        5 min ── node scan.mjs limits ─►  STORE.limits (snapshot)     + shared lazuli.limits
+sys/machine-stats.js 10/30/60 s ── exec uname, sh -c SH_MAC|SH_LINUX (on: machine) ─► shared lazuli.stats
+sys/scan.js refreshUsage 5 min ── node scan.mjs usage (roots null for tools off) ─► STORE.scan.usage
+   │
+   ▼  render reads only (tasksOf, vitalsOf, limits(), sampleOf, store.get)
+sidebar: views/sidebar.js, shell/spaces.js, shell/agent-list.js, shell/machine-stats.js, machine-card.js
+Usage:   views/usage.js, usage/{open,model,parts,spend,limits,chip}.js; Home: apps/home-strip.js; status.js; pane-head.js
+
+lazuli-office (another mod, its own repository): reads lazuli.vitals, lazuli.limits, lazuli.language;
+writes lazuli-office.roles (lazuli's pane headers read it) and lazuli.badge.office (lazuli's rail draws it)
+```
+
+- `bin/scan.mjs` is the only reader of agent files: the collectors pass it agents (`{key, tool, session, pid, cwd}`) and
+  get one JSON line back. It reads OMP, Claude Code, Codex and agy session files, Claude Code's `sessions/<pid>.json`,
+  `tasks/<id>/*.json` and statusline cache, Codex rollouts (`.jsonl.zst` through `zstd -dc`), agy's presence lock (by
+  name, through `lsof`) and herdr-usage quota files. `tasks`, `vitals` and `limits` never open a file named
+  `*token*`, `auth.json`, `.credentials.json` or `*.key`; nothing runs `agy usage` or `codex app-server`, and nothing
+  uses the network.
+- Its caches in `~/.cache/lazuli/`: `tasks-cache.json` (`{version: 1, files, heads}`: per-file read offsets and lists,
+  and Codex rollout heads, the first record's `cwd` the cwd rule reads) and `vitals-cache.json` (`{version: 1,
+  earlier, heads}`: model and effort records found before a transcript's 2 MiB tail, up to 64 MiB back, so a long
+  session is not searched again, and its own rollout heads). Entries not asked about for a day are dropped.
+- Machine stats run their script on the machine itself (`exec(…, {on})`); another machine only with `stats.remote`.
+- The herdr-relay profile (§8) lists none of `tasks`, `vitals`, `limits`: on a device those reads are refused, and the
+  Usage screen draws what the Mac saved (`views/usage/open.js` reads nothing in snapshot mode).
+
+### 14.2 Timers and gates
+
+| Collector | Every | Reads only while | With its setting off |
+|---|---|---|---|
+| `sys/agent-tasks.js` | 5 s | window shows (present, not hidden), `features.agentTasks`, nav block shown (the seen upkeep: window shows and is active) | `STORE.tasks` emptied once |
+| `sys/vitals.js` | 15 s | window shows; the scan only while a local agent has no label context % (labeled agents of its tool in its folder join the input, so the cwd rule sees both and picks nothing; their results are dropped) | — (no setting) |
+| `sys/limits.js` | 10 s after start, then 5 min; Usage opening; one read at once when Usage or a source is turned on | window shows, `features.usage` | `lazuli.limits` set to null at once (also at start); a source turned off: its entries dropped and `lazuli.limits` republished at once, no read |
+| `sys/machine-stats.js` | `stats.interval` (10, 30 or 60 s); while the window is not the active one, each machine at most every `max(60 s, interval)` | a window that shows (present, not hidden; active or not), nav block shown, `features.machineStats` | `lazuli.stats` set to null once |
+
+"Window shows" is one predicate in every collector: `window()` present and `visible !== false`. No view has a timer
+for this data. A failed machine read backs off to at most 5 minutes; a failed scan keeps the last value (limits: with
+`error`); a tasks or vitals scan that finishes after `stop()` publishes nothing, as does a limits timer or settings
+read (a view's `refresh()` still lands).
+
+Settings reach `sys/limits.js` through `sys/store.js` `onSettingsChange(fn)`: `publishSettings` calls `fn(next, prev)`
+in the copy that changed them, when they changed (a write, or a load that differs). The other collectors read
+`settings()` (the shared live copy) on each tick. The store does not watch `settings.json`, so a hand edit reaches any
+of them only at the next mod reload or the next change made in lazuli.
+
+### 14.3 Keys and stores
+
+| Name | Writer | Readers |
+|---|---|---|
+| `lazuli.agents.sort` | the sidebar toggle, `lazuli.agents.sort` | `views/sidebar.js`, `views/shell/agent-list.js` |
+| `lazuli.seen` | `sys/agent-tasks.js` | the priority order (`core/attention.js` `rank`) |
+| `lazuli.stats` | `sys/machine-stats.js` | `sampleOf` → the stats row and card |
+| `lazuli.vitals`, `lazuli.limits` | `sys/vitals.js`, `sys/limits.js` | lazuli-office (`v: 1`; another `v` reads as absent) |
+| `lazuli-office.roles` | lazuli-office | `views/pane-head.js` (`roleOf`) |
+| `lazuli.badge.office` | lazuli-office | `views/activity.js` (the Panel extensions badge) |
+| store `tasks` | `sys/agent-tasks.js` | `tasksOf` → task rows |
+| store `limits` | `sys/limits.js` | the Usage screen, the status bar chip, Home's limit row |
+| store `scan` (`usage`) | `sys/scan.js` | the Usage screen, Home's spend |
+
+### 14.4 Commands, views and wiring
+
+- `lazuli.go:usage` (⌥⌘5) is handled in `views/shell/services.js` (`openUsage`), and `lazuli.agents.sort` in
+  `views/shell/agent-list.js` (registered when it loads), so `sys/bus.js` imports no view: `bus.js` importing
+  `agent-list.js` would run its `handle()` before the handler table exists.
+- The center stack gains `usage` (`CENTER`, the layout, `VIEWS.usage`). Usage reads on open through
+  `views/usage/open.js` (`openUsage`, `refreshUsage`); `views/usage/model.js` is pure and tested without Herdr.
+- `setAgentOrder` has one caller, `views/sidebar.js` render, with the order of whichever sort shows; ⌘J follows it.
+- lazuli-office installs its own panel node (`office`, ⌘6) as a Panel extension (CONTRACTS "Panel extensions");
+  lazuli adds nothing for it besides the keys above.

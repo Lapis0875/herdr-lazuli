@@ -5,6 +5,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState } from "gpui-base";
 import { t } from "../core/i18n.js";
+import { SPACE_COLORS, SPACE_ICONS, markOf } from "../core/space-mark.js";
 import { tokens } from "../ui/tokens.js";
 import {
   ViewRoot, Text, Spacer, Icon, AgentMark, ProgramIcon, Logo, LogoMark, Spinner, Kbd, Count, Badge,
@@ -12,23 +13,25 @@ import {
   trackFocus, TextInput, Field, Segmented, TabBar, Menu, MenuItem, MenuLabel, MenuSeparator, Empty, EmptySlot,
   Banner, withTooltip,
 } from "../ui/kit.js";
+import { SpaceMark } from "../ui/space-mark.js";
 
 // Every icon under ui/icons/.
 const ICONS = [
   "activity", "alarm-clock", "app-window", "arrow-down", "arrow-up", "arrow-up-to-line", "at-sign", "bell", "bell-dot",
-  "bot", "brain", "calendar-clock", "chart-column", "check", "chevron-down", "chevron-left", "chevron-right",
-  "chevron-up", "chevrons-down-up", "chevrons-up-down", "circle", "circle-check", "circle-dashed", "circle-dot",
-  "circle-help", "circle-pause", "circle-stop", "circle-x", "clock", "code", "columns", "command", "copy",
-  "corner-down-left", "external", "eye", "eye-off", "file", "file-code", "file-diff", "file-plus", "file-text", "files",
-  "folder", "folder-git", "folder-open", "folder-plus", "folder-x", "git-branch", "git-compare", "git-fork",
-  "git-merge", "git-pull-request", "git-pull-request-draft", "globe", "hand", "history", "hourglass", "image", "inbox",
-  "info", "keyboard", "languages", "laptop", "layers", "layout-dashboard", "layout-template", "link", "list",
-  "list-ordered", "list-todo", "loader", "lock", "map", "maximize-2", "message-square", "message-square-plus",
-  "minimize-2", "more", "move-horizontal", "move-vertical", "navigation", "palette", "panel-left", "paperclip", "pencil",
-  "pin", "play", "plus", "refresh-cw", "reply", "rotate-ccw", "route", "rows-2", "scan", "scan-eye", "scroll-text",
-  "search", "send", "server", "settings", "shield-check", "sidebar", "skip-forward", "sparkles", "square-pen",
-  "square-slash", "square-split", "terminal", "ticket", "timer", "trash-2", "triangle-alert", "undo", "user", "users",
-  "workflow", "wrench", "x", "zap", "zoom-in", "zoom-out",
+  "book-open", "bot", "brain", "briefcase", "bug", "calendar-clock", "chart-column", "check", "chevron-down",
+  "chevron-left", "chevron-right", "chevron-up", "chevrons-down-up", "chevrons-up-down", "circle", "circle-check",
+  "circle-dashed", "circle-dot", "circle-help", "circle-pause", "circle-stop", "circle-x", "clock", "cloud", "code",
+  "coffee", "columns", "command", "copy", "corner-down-left", "cpu", "database", "external", "eye", "eye-off", "file",
+  "file-code", "file-diff", "file-plus", "file-text", "files", "flask-conical", "folder", "folder-git", "folder-open",
+  "folder-plus", "folder-x", "gamepad-2", "git-branch", "git-compare", "git-fork", "git-merge", "git-pull-request",
+  "git-pull-request-draft", "globe", "hand", "heart", "history", "hourglass", "house", "image", "inbox", "info",
+  "keyboard", "languages", "laptop", "layers", "layout-dashboard", "layout-template", "link", "list", "list-ordered",
+  "list-todo", "loader", "lock", "map", "maximize-2", "message-square", "message-square-plus", "minimize-2", "more",
+  "move-horizontal", "move-vertical", "music", "navigation", "package", "palette", "panel-left", "paperclip", "pencil",
+  "pin", "play", "plus", "refresh-cw", "reply", "rocket", "rotate-ccw", "route", "rows-2", "scan", "scan-eye",
+  "scroll-text", "search", "send", "server", "settings", "shield-check", "sidebar", "skip-forward", "sparkles",
+  "square-pen", "square-slash", "square-split", "star", "terminal", "ticket", "timer", "trash-2", "triangle-alert",
+  "undo", "user", "users", "workflow", "wrench", "x", "zap", "zoom-in", "zoom-out",
 ];
 
 const STATES = ["working", "blocked", "done", "idle", "unknown"];
@@ -198,6 +201,26 @@ export default class Gallery {
       this.line(["claude", "codex", "omp"].map((key) =>
         this.labeled(key, h_flex().gap(8).items_center().text_color(k.text.primary).child(AgentMark(key, { size: 14 })).child(AgentMark(key, { size: 16 }))),
       ).concat(this.labeled("zsh", ProgramIcon(null, { size: 14, color: k.text.secondary }))), 16),
+      ...this.spaceMarks(),
+    ];
+  }
+
+  // Space marks (DESIGN F5): an icon, a letter and an emoji at the sizes lazuli draws, then each color's strong fill
+  // under its glyphs, and a light "#rrggbb" from Herdr's own picker, which takes the near-black ink.
+  spaceMarks() {
+    const sample = (name, color, icon) => markOf({ id: "g", name }, { g: color }, icon ? { g: icon } : {});
+    const kinds = [sample("launch", "ansi4", "rocket"), sample("lazuli", "ansi6"), sample("🌊 docs", "ansi3")];
+    return [
+      this.line([16, 18, 20, 28].map((size) => this.labeled(`${size}`, h_flex().gap(6).items_center().children(kinds.map((m) => SpaceMark(m, { size }))))), 16),
+      this.line(
+        [
+          ...SPACE_COLORS.map((token, i) => [t(`shell.spaceMark.color.${token}`), token, SPACE_ICONS[i], t(`shell.spaceMark.color.${token}`)]),
+          ["#f2d16b", "#f2d16b", "sparkles", "sun"],
+        ].map(([label, color, icon, name]) =>
+          this.labeled(label, h_flex().gap(6).items_center().child(SpaceMark(sample(name, color, icon), { size: 20 })).child(SpaceMark(sample(name, color), { size: 20 }))),
+        ),
+        12,
+      ),
     ];
   }
 

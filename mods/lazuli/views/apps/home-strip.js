@@ -1,5 +1,6 @@
-// Home's lower half: the apps in a few rows each (Inbox, To-do, Routines), the week's spend, the recent events
-// (GitHub, routines, agents) and the terminals whose session restore is pending or failed (DESIGN A7).
+// Home's lower half: the apps in a few rows each (Inbox, To-do, Routines), the week's spend (omp, Claude, Codex, agy)
+// with each tool's most urgent limit, the recent events (GitHub, routines, agents) and the terminals whose session
+// restore is pending or failed (DESIGN A7). The spend heading and the limits open the Usage screen.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -9,12 +10,16 @@ import * as gh from "../../sys/gh.js";
 import * as todo from "../../sys/todo.js";
 import * as routines from "../../sys/routines.js";
 import * as store from "../../sys/store.js";
-import { STORE } from "../../sys/state.js";
+import * as limits from "../../sys/limits.js";
+import { STORE, USAGE_SOURCES } from "../../sys/state.js";
 import { tokens, withAlpha } from "../../ui/tokens.js";
 import { Text, Icon, Button, IconButton, SectionHeader, CheckBox, StatusDot, Badge, AgentMark, Divider } from "../../ui/kit.js";
 import { attention, attentionCount } from "./inbox-model.js";
 import { agentEvents } from "./agents.js";
 import { clock, money, span, when, tilde, tokensText, weekdayOf, firstLine } from "./fmt.js";
+import { urgentViews } from "../usage/model.js";
+import { toolLabel, MiniLimit } from "../usage/parts.js";
+import { openUsage } from "../usage/open.js";
 
 const list = (v) => (Array.isArray(v) ? v : []);
 const ROWS = 3;
@@ -117,13 +122,34 @@ function routinesSection(v, now) {
   return [heading("home-h-routines", { icon: "calendar-clock", title: t("home.app.routines"), count: all.length, kbd: "⌥⌘3", onClick: (_e, cx) => v.openApp(cx, "routines") }), ...body];
 }
 
-const TOOL_LABEL = { omp: "omp", claude: "Claude", codex: "Codex" };
+/** The most urgent limit of each tool turned on (views/usage/model.js), as compact bars; a click opens Usage. Nothing
+ *  while Agent Usage is off or no limit is known. */
+function limitRow(now) {
+  const views = urgentViews(limits.limits(), store.settings(), now);
+  if (!views.length) return null;
+  return h_flex()
+    .id("home-limits")
+    .gap(4)
+    .mx(-4)
+    .flex_wrap()
+    .items_center()
+    .role("group")
+    .accessibility_label(t("home.spend.limits"))
+    .children(views.map((l) => MiniLimit(`home-limit-${l.tool}`, l, { now, barWidth: 28, onClick: (_e, cx) => openUsage(cx) })));
+}
 
 function spendSection(now) {
   const k = tokens();
   const u = store.get(STORE.scan)?.usage;
-  const head = SectionHeader({ icon: "chart-column", title: t("home.spend.title") });
-  if (!u || (!u.week && u.error)) return [head, Text(u?.error ? t("home.spend.failed") : t("home.spend.loading"), { size: "sm", tone: "tertiary" })];
+  const head = SectionHeader({ icon: "chart-column", title: t("home.spend.title"), shortcut: "⌥⌘5" })
+    .id("home-h-usage")
+    .cursor_pointer()
+    .rounded(k.radius.sm)
+    .hover((s) => s.bg(k.bg.hover))
+    .tooltip(t("home.spend.open"))
+    .on_click((_e, cx) => openUsage(cx));
+  const limitsLine = limitRow(now);
+  if (!u || (!u.week && u.error)) return [head, Text(u?.error ? t("home.spend.failed") : t("home.spend.loading"), { size: "sm", tone: "tertiary" }), limitsLine].filter(Boolean);
   const days = list(u.days);
   const d = new Date(now);
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -152,19 +178,20 @@ function spendSection(now) {
       }),
     );
   const labels = h_flex().gap(5).children(days.map((x) => Text(weekdayOf(x.date), { size: "xs", tone: x.date === today ? "secondary" : "tertiary" }).flex_1().text_center()));
-  const tools = h_flex()
+  const toolsRow = h_flex()
     .gap(10)
     .flex_wrap()
     .children(
-      Object.entries(TOOL_LABEL)
-        .filter(([key]) => (u.byTool?.[key]?.tokens ?? 0) > 0 || (u.byTool?.[key]?.usd ?? 0) > 0)
-        .map(([key, label]) =>
-          h_flex()
-            .gap(4)
-            .items_center()
-            .child(Text(label, { size: "xs", tone: "secondary", nowrap: true }))
-            .child(Text(money(u.byTool[key].usd), { size: "xs", mono: true, weight: "medium", nowrap: true })),
-        ),
+      USAGE_SOURCES.filter((key) => (u.byTool?.[key]?.tokens ?? 0) > 0 || (u.byTool?.[key]?.usd ?? 0) > 0).map((key) => {
+        const s = u.byTool[key];
+        // A tool with tokens and no USD (agy's Gemini models have no price) shows its tokens, not "$0.00".
+        const amount = (s.usd ?? 0) > 0 || !((s.tokens ?? 0) > 0) ? money(s.usd) : t("home.spend.tokens", { n: tokensText(s.tokens) });
+        return h_flex()
+          .gap(4)
+          .items_center()
+          .child(Text(toolLabel(key), { size: "xs", tone: "secondary", nowrap: true }))
+          .child(Text(amount, { size: "xs", mono: true, weight: "medium", nowrap: true }));
+      }),
     );
   const sub = [t("home.spend.today", { usd: money(u.today?.usd) })];
   if (unpriced.length) sub.push(t("home.spend.unpriced", { n: tokensText(unpriced.reduce((s, x) => s + (x.tokens ?? 0), 0)) }));
@@ -175,11 +202,12 @@ function spendSection(now) {
       .items_end()
       .child(Text(money(u.week?.usd), { size: "xl", weight: "semibold", nowrap: true }))
       .child(Text(sub.join(" · "), { size: "xs", tone: "tertiary", truncate: true }).pb(3).flex_1())
-      .when(unpriced.length > 0, (e) => e.tooltip(t("home.spend.unpricedModels", { models: unpriced.map((x) => x.model).join(", ") }))),
+      .when(unpriced.length > 0, (e) => e.tooltip(t("home.spend.unpricedModels", { models: unpriced.map((x) => x.model ?? t("usage.spend.unknownModel")).join(", ") }))),
     bars,
     labels,
-    tools,
-  ];
+    toolsRow,
+    limitsLine,
+  ].filter(Boolean);
 }
 
 export function strip(v, now) {

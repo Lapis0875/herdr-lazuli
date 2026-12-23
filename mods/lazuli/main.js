@@ -12,8 +12,10 @@ import Sidebar from "./views/sidebar.js";
 import Bell from "./views/bell.js";
 import Status from "./views/status.js";
 import Activity from "./views/activity.js";
+import Tabs from "./views/tabs.js";
 import PaneHead from "./views/pane-head.js";
 import AgentHead from "./views/agent-head.js";
+import SpaceMarkPicker from "./views/space-mark.js";
 import Palette from "./views/palette.js";
 import QuickOpen from "./views/quickopen.js";
 import Settings from "./views/settings.js";
@@ -34,6 +36,7 @@ import Gallery from "./views/gallery.js";
 import Assistant from "./views/assistant.js";
 import AssistantList from "./views/assistant-list.js";
 import AssistantInfo from "./views/assistant-info.js";
+import Usage from "./views/usage.js";
 import Placeholder from "./views/placeholder.js";
 
 /** Every view by its `view` prop. */
@@ -43,8 +46,10 @@ export const VIEWS = Object.freeze({
   bell: Bell,
   status: Status,
   activity: Activity,
+  tabs: Tabs,
   "pane-head": PaneHead,
   "agent-head": AgentHead,
+  "space-mark": SpaceMarkPicker,
   palette: Palette,
   quickopen: QuickOpen,
   settings: Settings,
@@ -65,6 +70,7 @@ export const VIEWS = Object.freeze({
   assistant: Assistant,
   "assistant-list": AssistantList,
   "assistant-info": AssistantInfo,
+  usage: Usage,
   placeholder: Placeholder,
 });
 

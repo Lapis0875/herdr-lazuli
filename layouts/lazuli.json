@@ -100,7 +100,7 @@
           "id": "topbar",
           "type": "row",
           "size": {
-            "px": 42
+            "px": 46
           },
           "resizable": false,
           "children": [
@@ -109,7 +109,11 @@
               "type": "block",
               "window_drag": true,
               "content": {
-                "mod": "tabs"
+                "mod": "lazuli",
+                "props": {
+                  "view": "tabs",
+                  "inset": 8
+                }
               }
             },
             {
@@ -223,7 +227,20 @@
                   "id": "work",
                   "type": "row",
                   "padding": 0,
-                  "gap": 8,
+                  "background": "background",
+                  "corners": {
+                    "radii": [
+                      10,
+                      10,
+                      10,
+                      10
+                    ],
+                    "outside": "canvas"
+                  },
+                  "divider": {
+                    "width": 1,
+                    "color": "border"
+                  },
                   "children": [
                     {
                       "id": "view",
@@ -233,21 +250,23 @@
                         {
                           "id": "main",
                           "type": "block",
+                          "background": "border",
                           "content": {
                             "tab": "active",
                             "pane": {
-                              "gap": 8,
-                              "radius": 10,
+                              "gap": 1,
                               "background": "background",
                               "lone": true,
                               "border": {
                                 "width": 1,
-                                "color": "border"
+                                "color": "background"
                               },
                               "focus": {
                                 "width": 1,
                                 "color": "accent"
                               },
+                              "focus_lone": false,
+                              "veil": 0.15,
                               "header": {
                                 "content": {
                                   "mod": "lazuli",
@@ -255,7 +274,8 @@
                                     "view": "pane-head"
                                   }
                                 },
-                                "height": 30,
+                                "program_background": true,
+                                "height": 32,
                                 "position": "top",
                                 "reveal": "always"
                               }
@@ -265,13 +285,6 @@
                         {
                           "id": "agent",
                           "type": "column",
-                          "radius": 10,
-                          "border": {
-                            "width": 1,
-                            "color": "border"
-                          },
-                          "background": "background",
-                          "shadow": "sm",
                           "resizable": false,
                           "children": [
                             {
@@ -308,14 +321,11 @@
                       },
                       "min": 280,
                       "max": 900,
-                      "radius": 10,
-                      "border": {
-                        "width": 1,
-                        "color": "border"
-                      },
-                      "background": "background",
-                      "shadow": "sm",
                       "resizable": false,
+                      "padding": [
+                        1,
+                        0
+                      ],
                       "children": [
                         {
                           "id": "panel-body",
@@ -346,7 +356,10 @@
                               "id": "changes",
                               "type": "block",
                               "content": {
-                                "mod": "changes"
+                                "mod": "changes",
+                                "props": {
+                                  "bare": true
+                                }
                               }
                             },
                             {
@@ -519,6 +532,23 @@
                       ]
                     }
                   ]
+                },
+                {
+                  "id": "usage",
+                  "type": "block",
+                  "content": {
+                    "mod": "lazuli",
+                    "props": {
+                      "view": "usage"
+                    }
+                  },
+                  "radius": 10,
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "background": "background",
+                  "shadow": "sm"
                 }
               ]
             },

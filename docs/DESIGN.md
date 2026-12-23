@@ -8,7 +8,7 @@ Herdr app layout that has no cockpit dependency. Section IDs (A1, B4, …) are s
 
 ## Platform facts the design relies on
 
-Herdr app 0.1.16, macOS arm64. `H` = `~/.config/herdr-app`.
+Herdr app 0.1.20 (0.1.16 until section F), macOS arm64. `H` = `~/.config/herdr-app`.
 
 | Fact | Evidence |
 |---|---|
@@ -64,9 +64,14 @@ every trace of them in Home, the palette, the sidebar badges and keys.
 - Inbox, PR and CI data: `gh` only (GitHub). No Linear or other tracker.
 - Ticket key (⌘L) and ticket fields: the ticket link found in the PR body or branch name.
 - Home stage board: Herdr agent state joined with `gh` PR/CI data.
-- Home spend: usage recorded in OMP, Claude Code and Codex transcripts. OMP records carry USD; Claude Code and Codex
-  carry tokens only, converted with a per-model price table in the code (`core/pricing.js`, updated by hand when prices
-  change). Models missing from the table show tokens, marked unpriced.
+- Spend (Home, the Usage screen G4): usage recorded in OMP, Claude Code, Codex and agy (Antigravity CLI) transcripts.
+  OMP records carry USD; Claude Code, Codex and agy carry tokens only, converted with a per-model price table in the
+  code (`core/pricing.js`, updated by hand when prices change). Models missing from the table show tokens, marked
+  unpriced: agy's Gemini models are, since no local file prices them. agy is read from its local brain logs only
+  (`~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl`; added 2026-12-21).
+- Limits (G4, G5): local files only: Codex rollouts, a Claude Code statusline cache, herdr-usage quota files, and the
+  terminal label `agent.quota`. Never an online lookup, an OAuth or token file, `agy usage`, or a helper on another
+  machine; without those files the limits are empty.
 - Palette search: commands, layouts, spaces, tabs, agents, PRs, to-dos, routines, past sessions (OMP, Claude Code, Codex).
 
 **A5. AI features** (Recap summaries, Review walkthrough, agent routines, Inbox start plan) run a headless agent. The
@@ -225,6 +230,7 @@ command, and other lazuli settings). Product terms stay English in both (PR, CI,
 | ⇧⌘P | palette |
 | ⌥⌘0 | Home, or back to the work view |
 | ⌥⌘1 / ⌥⌘2 / ⌥⌘3 / ⌥⌘4 | Inbox / To-do / Routines / Assistant (E1) |
+| ⌥⌘5 | Agent Usage (G4) |
 | ⌥⌘A | work view: panes ↔ focused agent |
 | ⌥⌘B | side panel show/hide |
 | ⌘1 / ⌘2 / ⌘3 / ⌘4 | panel Review / Files / Changes / call tree (pressing the shown tab's key closes the panel; closing never changes the center view) |
@@ -239,13 +245,13 @@ command, and other lazuli settings). Product terms stay English in both (PR, CI,
 New keys were checked against the `global` section of the installed `keys.json`. ⌘1–⌘4 replace Herdr's global tab selection (`tab.select:1–4`) while this layout is shown; ⌘5–⌘9 still select tabs.
 
 **D3. Layout.** Keep the current frame: left sidebar, top bar (tabs and bell), center stack (Home, Inbox, To-do,
-Routines, Assistant, work), work row (active tab or focused agent, right panel with Review, Files, Changes and call
-tree), bottom status bar, floating queue. The right panel's default tab is Files.
+Routines, Assistant, work, Usage), work row (active tab or focused agent, right panel with Review, Files, Changes and
+call tree), bottom status bar, floating queue. The right panel's default tab is Files.
 - The activity rail sits at the right edge of the main area, outside the panel, and is visible on every center view.
   Clicking an icon from Home, Inbox, To-do, Routines or Assistant switches the center to the work view and opens that
   panel tab.
-- The top tab strip is Herdr's shipped `tabs` mod. The file-tab markers `●` (unsaved) and `◦` (preview) are plain text in
-  the tab name.
+- The top tab strip is lazuli's own `tabs` view (F1), not a shipped Herdr mod. File tabs keep the `●` (unsaved) and `◦`
+  (preview) markers in their Herdr tab name; the strip draws them as marks instead of text.
 - The status bar ends with the herdr-caffeinate chip while that mod is installed in the app home (its own repository;
   herdr-caffeinate plan D6, D11 and its contract C9, owner-approved 2026-11-20). lazuli imports nothing from it. On
   every services start (Herdr start, a switch back to lazuli, a reload) it checks `mods/herdr-caffeinate/mod.json`;
@@ -289,8 +295,9 @@ README documents installing it. Extending herdr-relay itself is a separate, late
 - herdr-relay with the shipped profile: the base screens render.
 
 **D7. Notices.** cockpit notices are removed with the cockpit code. Notices stay or are added for anything reused or
-shipped: the folder tree ported from Herdr's `files` mod (Apache-2.0), Lucide icons (ISC), `marked` (MIT), Pretendard
-(SIL OFL 1.1, license file beside the fonts).
+shipped: the folder tree ported from Herdr's `files` mod (Apache-2.0), the machine stats scripts copied from
+herdr-powertools with its NOTICE (Apache-2.0, G3), Lucide icons (ISC), `marked` (MIT), Pretendard (SIL OFL 1.1, license
+file beside the fonts).
 
 ## E. Assistant screen
 
@@ -363,6 +370,132 @@ Assistant data.
 **E13. Testing.** A setting the README leaves out, `assistant.debugAgent` (an argv), replaces the Hermes command with a
 fake ACP agent, so only the scenarios that need real answers run Hermes; those cost tokens and run only with the
 owner's approval.
+
+## F. Sheet frame and space marks
+
+Owner request, 2026-12-04: bring Herdr 0.1.19's new tab layout into lazuli, and let every space carry a color and an
+icon instead of its name alone. Reference: Herdr's `main` layout and its `sheet-tabs`, `sheet-pane` and `sheet-side`
+mods (0.1.20, Apache-2.0); `H/update-notes-cache.md` 0.1.19.
+
+**F1. Tab row.** lazuli draws its own tab row (`views/tabs.js`, props `{view: "tabs", inset}`), ported from
+`sheet-tabs`. Embedding `sheet-tabs` was rejected: it resizes the sidebar and toggles a `sheet-left-margin` node on every
+render, closes the panel with `layout.hide` (which moves lazuli's center stack), keeps panel memory per layout in its own
+localStorage, opens Herdr's `menu` for tabs, writes English text only, and is replaced whenever Herdr updates. The row has
+no Files/Changes buttons (the activity rail and ⌘2/⌘3 do that; owner decision 2026-12-04) and no window buttons.
+
+**F2. Sheet.** The `work` row is the sheet: `background: "background"`, `corners {radii: [10, 10, 10, 10], outside:
+"canvas"}` and a 1 px `border` divider before the panel. Herdr turns the corner cut off silently when the node or a
+descendant has a radius, a visible border or a shadow, so `agent` and `panel` lose their card keys and `changes` is
+embedded `bare`. Panes follow Herdr's `main` frame: gap 1, borders in the background color, an accent focus ring that a
+lone pane does not get, a 0.15 veil on panes without focus, and a 32 px header with `program_background: true`. The top
+bar is 46 px, level with the brand row.
+
+**F3. Joined tab.** While the center shows the work view, the active tab is one surface with the sheet: two concave feet
+join it, and when the selected tab's zoomed pane, or its only pane, runs a program that paints a solid background
+(`program_background`), the tab, the pane header and the terminal take that color with black or white ink, whichever
+reads better (`core/ink.js`). On Home, Inbox, To-do, Routines and Assistant no tab is joined; clicking a tab selects it
+and shows the work view, leaving the single-agent view for the tab view when that tab has no agent.
+
+**F4. Panel per space.** The side panel each space last showed is restored on a space switch (`lazuli.panels`,
+`core/panel-memory.js` ported from `sheet-tabs`, `sys/panel-memory.js`). Restoring or closing it never moves the
+center stack. An explicit open in the same moment as the switch wins over the restore (a call-tree toast opening the
+tree on another space's agent). Entries of gone spaces are dropped with F5's machine rule. The activity rail no longer
+writes Herdr's `workspace.panels`, and lazuli removes the entries earlier versions left there (Review, the call tree),
+keeping Files and Changes, so Herdr's own layout never restores a panel it does not have.
+
+**F5. Space marks.** Every space shows a mark: a rounded tile in the space's color carrying, in this order, the icon
+chosen for it, the emoji its name starts with, or its first letter.
+- Color: Herdr's own `shared("space.colors")` (`{[spaceId]: "ansi1".."ansi6" | "#rrggbb"}`), so switching between
+  lazuli and Herdr's layout keeps every space's color. A new space gets the least used of the six colors, in Herdr's
+  order; the home space (`~`) gets none. Tiles fill with Herdr's strong color per hue, the same in light and dark, with
+  white ink (custom hex colors get near-black ink when light). lazuli writes only the six tokens and leaves other values
+  as they are.
+- Icon: `shared("lazuli.space.icons")` (`{[spaceId]: iconName}`), one of 36 Lucide icons (`SPACE_ICONS`); none by
+  default.
+- Entries of a space that is gone are removed only once its machine's layout has loaded, so a machine that is away keeps
+  its spaces' marks.
+- Picker: "Color and icon…" in a space's menu (at the pointer) or the palette command `lazuli.space-mark` (a dialog for
+  the active space). Six swatches, a 6×6 icon grid and "No icon"; a choice applies at once and the picker stays open.
+  Arrows move, Tab switches between colors and icons, Enter or Space picks, Esc closes.
+- The mark shows in the sidebar's space tree, the folded rail, the palette's space rows and the picker. The status bar,
+  the bell, Recap and Home still name spaces in text.
+
+**F6. Verification.** Unit tests pin the pure parts (`tests/ink`, `tab-label`, `space-mark`, `panel-memory`) and the
+layout rules the corner cut needs (`tests/layout.test.mjs`). The corner cut, the program-colored ink and the veil show
+only in a live window: the owner approved installing into the live app home after the automated checks, with the old
+install backed up (2026-12-04; docs/TESTING.md, section R).
+
+## G. Agent Sidebar, Machine Stats, Agent Usage and lazuli-office
+
+Owner request, 2026-12-21: bring herdr-powertools' agent list, machine stats and agent usage (commit `2b4ec19`,
+Apache-2.0) into lazuli in its own design, and give the separate pixel-office mod lazuli-office what it needs.
+Contracts: CONTRACTS "Agent Sidebar, Machine Stats, Agent Usage and lazuli-office".
+
+**G1. Agent Sidebar.** The sidebar's spaces header is a Spaces / Agents toggle; the palette command "Agents: Sort"
+switches it too, and the choice is kept (`lazuli.agents.sort`). Spaces is the tree as before. Agents is one list in
+four sections, Needs you, Done, Working and Idle, each with its count and foldable by a click on its header:
+- Needs you holds blocked agents and agents whose PR needs a fix, the longest wait first; the other sections show the
+  newest change first; inside a section an agent not looked at since it changed comes before the others.
+- A snoozed agent goes to Idle until its snooze ends.
+- No unread marker (owner decision 4b): "looked at" is when the agent was last in front while the window was active
+  (`lazuli.seen`, also kept with Spaces). An agent not looked at in Needs you or Done is drawn in full ink.
+- A row is the tree's agent row plus its space's mark and name, how long it has been in its state, and an alarm clock
+  while snoozed. ⌘J and Herdr's own agent order follow the order the sidebar shows, whichever view.
+
+**G2. Tasks and context.** Under an agent's row, in both views, the agent's task list read from its session file:
+OMP's todo tool, Claude Code's TodoWrite and Tasks, Codex's `update_plan`.
+- The agent in front and agents that need you show up to 8 lines around the current task ("3 earlier", "2 more"); a
+  working agent shows its current task; every other one a `done/total` count that unfolds the list.
+- A task still "in progress" in the log of an agent that stopped is drawn stopped; one of a blocked agent, blocked.
+- Context %: the terminal label `agent.context` when a statusline sets it, else used tokens over the model's context
+  window from the session file (OMP, Claude Code, Codex, agy); warning from 80 %, error from 95 %. A model with no
+  known window shows none.
+- Task lists can be turned off (Settings › Agent sidebar); the order and context % stay.
+
+**G3. Machine Stats.** Under each machine's header in the tree, a row with CPU, GPU (when the machine reports one), RAM
+and disk: a Lucide icon, the figure in D2Coding and a 2 px bar, warning from 70 % and error from 85 % (the disk from
+85 % and 95 %). Power and temperature go on the header line when known: on macOS only with
+[macmon](https://github.com/vladkens/macmon) installed. A click opens a card with the details (CPU name, per-core load
+and clock, GPU, memory and swap, each disk, uptime, the read's age).
+- The figures come from a shell script copied from herdr-powertools (macOS and Linux; Windows is not read, owner
+  decision 5a), run every 10, 30 or 60 seconds while the window shows and the sidebar shows. While the window is not
+  the active one (Herdr reports that also when it is worked in from another macOS Space or display), each machine is
+  read at most once a minute (or each interval, when that is longer); a hidden window reads nothing.
+- Other machines are read only with Settings › Machine stats › "Read the other machines too" (off by default): the
+  same read-only script runs on each connected machine whose layout is ready.
+- A failed read keeps the last figures, dimmed, and waits longer each time (up to 5 minutes); a machine with no good
+  read for 3 minutes loses its row.
+
+**G4. Agent Usage screen.** A center view, Usage (⌥⌘5, the palette row "Agent usage", Home's spend, the status bar
+chip, and a sidebar pin when the person pins it; not pinned by default):
+- Spend: Today | This week, in USD and tokens, the week's days as bars with the running total, then the week by tool
+  and by model; unpriced tokens are marked and named; tools turned off are named as not read.
+- Limits: a card per tool with a bar per window (5 hours, week, month) showing the used share, the projection to the
+  reset and the even-pace mark; the forecast in words (on pace, tight from a projected 85 %, runs out at a time, used
+  up), the reset time and the plan; a reading over 30 minutes old is dimmed; a pace chart for the most urgent window.
+- Data from local files only (A4). With no limits the screen lists the local sources it looked at and whether each
+  was found; it never asks to sign in.
+- Agent Usage can be turned off, and each tool's files left unread (Settings › Agent usage); off, the screen says so
+  with a button to the settings.
+
+**G5. Status bar chip and Home.** The status bar shows the single most urgent limit of the tools turned on: the tool's
+mark, the window when there is room, the used percent in the forecast's color, dimmed when old; a click opens Usage.
+Home's spend adds agy and a row with each tool's most urgent limit; the spend heading and the limits open Usage. No
+view has a timer of its own: the limits are read 10 s after start and every 5 minutes, and opening Usage reads again
+what is over a minute old.
+
+**G6. lazuli-office.** The pixel office is a separate mod in its own repository (herdr-lazuli-office, owner decision
+2c). It adds an "Office" tab to the side panel through Panel extensions (icon `armchair`, ⌘6) and its badge. lazuli
+publishes `lazuli.vitals` (each agent's context %, model and effort) and `lazuli.limits` (the limits), and shows the
+role the office gives a pane as one badge in that pane's header. Neither mod imports the other's files; without the
+office nothing in lazuli changes.
+
+**G7. Settings.** Three sections, on by default except reading other machines: Agent sidebar (task lists), Machine
+stats (on; read every 10, 30 or 60 s; other machines off), Agent usage (on; sources OMP, Claude Code, Codex, agy).
+
+**G8. Verification.** Unit tests pin the pure parts and the scanner end to end on temporary folders
+(`tests/attention`, `agent-tasks`, `machine-stats`, `limits`, `vitals`, `spend-agy`, `scan-tasks`, `scan-vitals`,
+`scan-limits`, `stats-service`). The views are checked in the live window (`docs/TESTING.md`, section S).
 
 ## Open items
 

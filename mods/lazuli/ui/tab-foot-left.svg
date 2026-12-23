@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9">
+  <!-- The joined tab's left foot (views/tabs.js): a 9 px concave arc in currentColor that rounds the tab into the
+       sheet's top edge. After Herdr's sheet-tabs foot-left.svg (Herdr app 0.1.20, Apache License 2.0). -->
+  <path fill="currentColor" d="M0 9A9 9 0 0 0 9 0V9Z"/>
+</svg>

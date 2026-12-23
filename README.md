@@ -3,15 +3,20 @@
 [한국어](README.ko.md)
 
 A [Herdr app](https://herdr.dev) layout for working with coding agents: your agents and their pull requests on one
-board, a GitHub inbox, a to-do list and scheduled routines, a review panel that sends line comments to an agent, files
-opened as tabs with Markdown, HTML, PDF and picture previews, and an Assistant screen that chats with
-[Hermes Agent](https://hermes-agent.nousresearch.com) in a folder you choose. One hand-written mod, `lazuli`, draws all
-of it; it needs nothing besides Herdr, Node.js and the GitHub CLI, plus Hermes Agent for the Assistant.
+board, a sidebar that lists your agents by what needs you with their task lists, machine stats, what your agents cost
+and how close they are to their subscription limits (from files on this Mac only), a GitHub inbox, a to-do list and
+scheduled routines, a review panel that sends line comments to an agent, files opened as tabs with Markdown, HTML, PDF
+and picture previews, and an Assistant screen that chats with [Hermes Agent](https://hermes-agent.nousresearch.com) in
+a folder you choose. One hand-written mod, `lazuli`, draws all of it; it needs nothing besides Herdr, Node.js and the
+GitHub CLI, plus Hermes Agent for the Assistant.
 
-![lazuli](layouts/lazuli.svg)
+![lazuli](docs/mockups/overview/shots/overview-en-dark.png)
 
-*The layout's schematic, `layouts/lazuli.svg`: sidebar, tabs and bell, the work view with the right panel on Files,
-the activity rail, the status bar. Made-up content.*
+*A mockup of the layout in the Lapis dark theme: sidebar with spaces (each with its color and icon mark), tabs and
+agents; the tab row with the active tab joined to the sheet, and the bell; the sheet holding an agent pane under its
+header (program, `~/folder · branch`) and the Files panel with its kind icons; the activity rail; the status bar.
+Made-up content, drawn from the mod's own text and icon rules by `docs/mockups/overview/build.py`. The layout picker's
+thumbnail is `layouts/lazuli.svg`.*
 
 lazuli replaces `lstack-herdr`, which was a generated fork of [cockpit](https://github.com/quaresc/cockpit). It keeps
 what that layout did and drops its cockpit dependency; cockpit's Runbook, Documents, Meetings, Monitor and Mail are not
@@ -20,7 +25,7 @@ part of it. A one-time migration brings your to-do list, routines, sidebar pins 
 
 ## Features
 
-**Center views** (⌥⌘0 to ⌥⌘4):
+**Center views** (⌥⌘0 to ⌥⌘5):
 
 - **Home.** The next thing that needs you, then your agents on a board by stage (needs you, working, ready, done)
   with their pull request and CI state, summaries of Inbox, To-do and Routines, this week's spend, recent GitHub
@@ -39,6 +44,12 @@ part of it. A one-time migration brings your to-do list, routines, sidebar pins 
   chat in the middle, with replies streaming as Markdown, tool calls as cards (file edits as a diff), approval cards,
   Stop, steering a running reply with Enter and queueing the next message with ⌥Enter or ⌘Enter; the folder's files
   and the chat's model, context, tokens and cost on the right ([Assistant](#assistant)).
+- **Agent Usage** (⌥⌘5). What your agents cost and how close their subscriptions are to their limits, read from files
+  on this Mac. Spend: today or this week, in dollars and tokens, the week's days with a running total, by tool (OMP,
+  Claude Code, Codex, agy) and by model; tokens without a price are marked unpriced. Limits: each tool's 5-hour,
+  weekly or monthly window as a bar with the projection to its reset and an even-pace mark, the forecast in words (on
+  pace, tight, runs out at a time, used up) and the reset time. Nothing is looked up online and nothing asks you to
+  sign in ([What it runs, reads and writes](#what-it-runs-reads-and-writes)).
 
 **Side panel** (⌘1 to ⌘4), with an activity rail at the right edge that stays visible on every center view:
 
@@ -48,16 +59,33 @@ part of it. A one-time migration brings your to-do list, routines, sidebar pins 
 - **Files.** The focused pane's folder as a tree with git marks and a kind icon on every row: a file's by its name or
   extension (a plain page otherwise), a folder's by what it holds (a repository, a Java, Node, Rust, Go, Python, Swift
   or other project) or by a well-known name (`src`, `tests`, `docs`, …). New file, new folder, rename, delete behind a
-  confirm, and drag a row onto a folder to move it there (never over anything already there). A click opens the file
-  in a center tab.
+  confirm, and drag a row onto a folder to move it there (never over anything already there). Files and folders
+  dragged in from Finder or another app are copied into the folder they are dropped on (a file's row: its folder; the
+  root row or the space below the rows: the top level); the originals stay and nothing already there is replaced. A
+  click opens the file in a center tab.
 - **Changes.** Herdr's own `changes` mod.
 - **Call tree.** Who started whom: each OMP session with its task subagents nested under it, and `hc` child terminals
   under the terminal that started them, live. A row opens its task, shared context and result; "Open Transcript"
   follows a subagent's transcript read-only. The run view shows one run as cards, also in a window of its own.
 
-**File tabs.** A file opens as a Herdr tab in the center. A single click opens the space's preview tab (its name
-starts with `◦`), reused for the next file; a double click or your first edit pins it. A file already open gets its tab
-focused. `●` marks unsaved edits. ⌘⇧V cycles the modes, ⌘⇧O opens a file by fuzzy search.
+**Side-panel tabs from other mods.** Another mod can add its own tab to the side panel: its installer adds a block to
+the `panel-body` stack of the installed `layouts/lazuli.json` with `props.panel = {icon, label, key}` (`icon` one of
+lazuli's icon names, `label` a text or `{"en": …, "ko": …}`, `key` the shortcut shown with it, optional). The block's id
+(lowercase letters, digits and `-`, starting with a letter, not one of lazuli's own tabs) names the tab: the rail shows
+it after lazuli's tabs, the palette lists it, `lazuli.panel:<id>` toggles it, and each space remembers it like the
+others. The shortcut itself is a key in the `layout:lazuli` section of `keys.json`. lazuli's installer keeps such
+blocks, and the keys other mods added to that section, when it updates lazuli. The rules are in
+[docs/CONTRACTS.md](docs/CONTRACTS.md), "Panel extensions".
+
+[lazuli-office](#credits) (the separate repository herdr-lazuli-office) is one such mod: a pixel office of your agents
+in a side-panel tab (⌘6). lazuli shares each agent's context use and the subscription limits with it
+(`lazuli.vitals`, `lazuli.limits` in Herdr's shared state), and shows the role the office gives a pane as a badge in
+that pane's header. Without it lazuli is the same.
+
+**File tabs.** A file opens as a Herdr tab in the center. A single click opens the space's preview tab (an eye in the
+tab row; its Herdr name starts with `◦`), reused for the next file; a double click or your first edit pins it. A file
+already open gets its tab focused. Unsaved edits show as a ring in the tab row and `●` elsewhere. ⌘⇧V cycles the modes,
+⌘⇧O opens a file by fuzzy search.
 
 | File | Opens in | Modes |
 |---|---|---|
@@ -83,6 +111,29 @@ focused. `●` marks unsaved edits. ⌘⇧V cycles the modes, ⌘⇧O opens a fi
 
 **Across the window:**
 
+- **Tab row and sheet.** The work view is one sheet with rounded corners, and the active tab is part of it. A
+  full-screen program that paints its own background (btop, Vim) colors the tab, the pane header and the sheet alike,
+  with the header's text in black or white. Pane headers show the program, then its folder and branch. Drag tabs to
+  reorder (the other tabs make room as you drag), double-click to rename, scroll the row a tab at a time. Each space
+  reopens the side panel it last showed.
+- **Space colors and icons.** Every space has a tile in its color, with the icon you chose, else the emoji its name
+  starts with, else its first letter. Right-click a space › "Color and icon…", or the palette command "Space: Color and
+  icon", picks from six colors and 36 icons. The colors are Herdr's own, so its main layout shows the same ones.
+- **Agent list.** The sidebar's header switches between Spaces (the tree) and Agents: one list in four sections, Needs
+  you (the longest wait first), Done, Working and Idle, each agent with its space. An agent you have not looked at
+  since it changed is in full ink; a snoozed one waits in Idle. The palette command "Agents: Sort" switches too, and
+  ⌘J follows the order shown.
+- **Tasks and context.** In both views an agent's row shows its context use (from a statusline's `agent.context`
+  label, else from its session file; in the warning color from 80 %, the error color from 95 %) and its task list from
+  OMP's todo tool, Claude Code's TodoWrite or Tasks, or Codex's plan: the agent in front and agents that need you show
+  the steps around the current one, a working agent its current step, the others a done/total count you can unfold.
+- **Machine stats.** Under each machine in the sidebar: CPU, GPU, memory and disk with small bars, and power and
+  temperature beside the machine's name (on macOS with [macmon](https://github.com/vladkens/macmon)); a click opens a
+  card with the details. Read every 10, 30 or 60 seconds while the window and the sidebar show (at most once a minute
+  while the window is not the active one; never while it is hidden); other machines only when you turn that on.
+- **Usage in the status bar and on Home.** The status bar shows the most urgent subscription limit (tool, window,
+  percent in the forecast's color); Home's spend includes agy and a bar per tool's most urgent limit. Both open Agent
+  Usage.
 - **Session restore.** When Herdr gives a terminal a fresh shell (a reboot, a logout, a crash), the Claude Code, Codex
   or OMP session that ran in it comes back: lazuli types the tool's resume command, with its original flags. Home
   lists the terminals whose restore is pending or failed; ⌥⌘R tries them again.
@@ -108,7 +159,7 @@ focused. `●` marks unsaved edits. ⌘⇧V cycles the modes, ⌘⇧O opens a fi
 | | |
 |---|---|
 | macOS | built and used on macOS 27, Apple silicon |
-| [Herdr app](https://herdr.dev) | 0.1.16, with its shipped `tabs` and `changes` mods; `herdr-app` on `PATH` for the install steps |
+| [Herdr app](https://herdr.dev) | 0.1.19 or newer (built on 0.1.20: the sheet frame needs its corner cut, program-colored pane headers and bare Changes panel), with its shipped `changes` and `new-menu` mods; `herdr-app` on `PATH` for the install steps |
 | [Node.js](https://nodejs.org) | `node` on `PATH`, 22 or newer (the HTML viewer uses Node's built-in WebSocket); built with 26.13 |
 | [GitHub CLI](https://cli.github.com) | `gh`, signed in with `gh auth login`: Inbox, pull requests, CI, Review's PR scope |
 | An agent CLI | for the AI features (recap, walkthrough, AI plan, agent routines): [OMP](https://omp.sh) (`omp`) by default; Claude Code (`claude`) or Codex (`codex`) through the settings |
@@ -120,20 +171,113 @@ Optional:
 | Google Chrome, Chromium, Microsoft Edge or Brave (looked up in that order) | HTML tabs show a plain render without CSS or scripts, plus "Open in browser" |
 | Xcode command line tools (`xcode-select --install`), for `swiftc` | the PDF renderer cannot be built: PDFs render with Poppler's `pdftocairo` (`brew install poppler`), without search, links or outline; without Poppler too, "Open in Preview" |
 | [`terminal-notifier`](https://github.com/julienXX/terminal-notifier) (`brew install terminal-notifier`) | in-window toasts and a Dock badge instead of macOS notifications |
-| `zstd` (`brew install zstd`) | compressed Codex transcripts (`.jsonl.zst`) are skipped in spend and past sessions |
+| `zstd` (`brew install zstd`) | compressed Codex transcripts (`.jsonl.zst`) are skipped in spend, past sessions, task lists, context use and limits |
+| [`macmon`](https://github.com/vladkens/macmon) (`brew install macmon`) | the machine stats of a Mac show no temperature or power |
 | the OMP extension `lazuli-tree.ts` (install step 4) | the call tree still finds OMP sessions from OMP's own files, and marks their statuses as estimated |
 | [Hermes Agent](https://hermes-agent.nousresearch.com) (`hermes`), tested with 0.17.0 | the Assistant screen shows how to install it and has nothing else to show |
 
 ## Install
 
 Paths below assume the Herdr app's home is `~/.config/herdr-app` (`HERDR_APP_HOME` otherwise). The names are fixed: the
-mod must be `mods/lazuli`.
+mod must be `mods/lazuli`. Start the Herdr app once before you install, so that the `keys.json` it writes, with its
+default keys, is there for the installer to merge into. Without one the installer adds no keys and says so; everything
+else installs, and running it again after Herdr's first start adds the keys.
 
-1. Get the files and make sure nothing is overwritten:
+1. Get the files:
 
    ```sh
    git clone https://github.com/Lapis0875/herdr-lazuli.git
    cd herdr-lazuli
+   ```
+
+2. See what the installer would change. This writes nothing:
+
+   ```sh
+   node scripts/install.mjs --dry-run
+   ```
+
+3. Install:
+
+   ```sh
+   node scripts/install.mjs
+   ```
+
+   It copies the mod, the layout, its picture and the two themes, merges the keys, keeps a backup of what it replaces
+   and runs `herdr-app check ~/.config/herdr-app/mods/lazuli` ([What the installer does](#what-the-installer-does)).
+
+4. Optional, for the live call tree in OMP: link the extension and remove lstack-herdr's, if you had it.
+
+   ```sh
+   mkdir -p ~/.omp/agent/extensions
+   rm -f ~/.omp/agent/extensions/lstack-herdr-tree.ts
+   ln -s ~/.config/herdr-app/mods/lazuli/omp/lazuli-tree.ts ~/.omp/agent/extensions/
+   ```
+
+   Then restart omp.
+
+5. Switch to the layout:
+
+   ```sh
+   herdr-app do layout.switch '{"name":"lazuli"}'
+   ```
+
+   `ctrl-shift-l` cycles back through your other layouts.
+
+On its first start lazuli runs the migration once ([Moving from lstack-herdr and
+cockpit](#moving-from-lstack-herdr-and-cockpit)) and, if `swiftc` is there, builds its PDF renderer in the background.
+For macOS notifications, open lazuli's settings (sidebar footer → Settings) and press "Allow notifications": macOS asks
+once.
+
+### What the installer does
+
+`scripts/install.mjs` needs Node.js, `git`, and `herdr-app` for the check.
+
+- **Source.** The files of the commit you have checked out (`HEAD`), read with `git archive`: uncommitted changes are
+  left out. `--ref <git ref>` installs another commit. `--worktree` installs the working tree as it is, uncommitted and
+  untracked files included, ignored ones (`gpui-kit.d.ts`, `jsconfig.json`, `*.error`, `.DS_Store`) left out.
+- **Mod and files.** The new `mods/lazuli` is built in a staging folder in the app home (`.lazuli-install-…`) and
+  swapped in by a rename. `layouts/lazuli.svg` and the two themes are copied. A file whose content would not change is
+  left alone.
+- **Layout.** `layouts/lazuli.json` is this repository's, plus what other mods added to the installed one, among the
+  nodes whose ids this repository's layout lacks: side-panel tabs (children of the `panel-body` stack) that another mod
+  hosts or that declare a tab with `props.panel` ([Side-panel tabs from other mods](#features)), and floating entries
+  (the root `floating` list) that another mod hosts. A kept tab stays right after the tab it followed. Other nodes
+  hosting lazuli itself follow this repository's layout: one an older lazuli had and this one no longer has is
+  removed, and the installer lists it.
+- **Keys.** Only the `layout:lazuli` section of `keys.json` changes, key by key: lazuli's keys are set, keys you or
+  other mods added to the section stay, and the other sections are left as they are. The installer lists every key
+  whose action it changed. Herdr treats an edited `keys.json` as yours from then on: new default shortcuts in later
+  Herdr releases have to be added by hand. An app home without `keys.json` gets none: Herdr writes its own, with its
+  default keys, on its first start, and would treat one the installer wrote as yours and leave its defaults out.
+- **Backup.** Before anything changes, the previous `mods/lazuli` and every file the installer replaces go to
+  `~/.cache/herdr-lazuli/backups/<YYYYMMDD-HHMMSS>/`, under their paths in the app home, never under `mods/` (Herdr
+  would load them there). `LAZULI_BACKUP_DIR` names another folder for these backups. The installer never deletes a
+  backup.
+- **Check.** Then `herdr-app check` on the installed mod. When it fails, the install stays in place and the installer
+  prints the backup folder and the commands that put the previous files back.
+- **Refusals.** It stops before writing anything when the app home is not a folder, the installed layout or
+  `keys.json` is not valid JSON, the installed `mods/lazuli`, layout, picture, a theme or `keys.json` is a
+  symbolic link (move it away first), or an earlier run was interrupted and left its `.lazuli-install-…` folder in the
+  app home (put back what you need from it, then delete it).
+
+| Option | Effect |
+|---|---|
+| `--ref <git ref>` | installs that commit instead of `HEAD` |
+| `--worktree` | installs the working tree, uncommitted and untracked files included |
+| `--app <dir>` | installs into another Herdr app home (default `HERDR_APP_HOME`, else `~/.config/herdr-app`) |
+| `--dry-run` | prints what would change and writes nothing |
+| `--no-check` | skips `herdr-app check` |
+
+Exit status: 0 done (or a dry run), 1 refused or stopped, 2 bad arguments, 3 installed but `herdr-app check` failed.
+
+### Without the installer
+
+By hand there is no backup folder, and copying the layout replaces it whole: what other mods added to an installed
+`layouts/lazuli.json` (their side-panel tabs, herdr-relay's floating entry) has to be added again.
+
+1. Make sure nothing is overwritten:
+
+   ```sh
    APP=~/.config/herdr-app
    for p in mods/lazuli layouts/lazuli.json layouts/lazuli.svg themes/lazuli-light.json themes/lazuli-dark.json; do
      [ -e "$APP/$p" ] && echo "already there: $APP/$p"
@@ -151,44 +295,33 @@ mod must be `mods/lazuli`.
    cp themes/lazuli-light.json themes/lazuli-dark.json "$APP/themes/"
    ```
 
-3. Add the keys: merge this repository's `keys.json` (one section, `layout:lazuli`) into yours. With `jq`, keeping a
-   backup:
+3. Merge this repository's `keys.json` (one section, `layout:lazuli`) into yours. With `jq`, keeping a backup; `*`
+   merges the section key by key, so keys you added to it stay:
 
    ```sh
    cp "$APP/keys.json" "$APP/keys.json.before-lazuli"
-   jq -s '.[0] + .[1]' "$APP/keys.json.before-lazuli" keys.json > "$APP/keys.json"
+   jq -s '.[0] * .[1]' "$APP/keys.json.before-lazuli" keys.json > "$APP/keys.json"
    ```
 
-   Herdr treats an edited `keys.json` as yours from then on: new default shortcuts in later Herdr releases have to be
-   added by hand.
+4. Check the mod with `herdr-app check ~/.config/herdr-app/mods/lazuli`, then go on with steps 4 and 5 above.
 
-4. Optional, for the live call tree in OMP: link the extension and remove lstack-herdr's, if you had it.
+## Update
 
-   ```sh
-   mkdir -p ~/.omp/agent/extensions
-   rm -f ~/.omp/agent/extensions/lstack-herdr-tree.ts
-   ln -s ~/.config/herdr-app/mods/lazuli/omp/lazuli-tree.ts ~/.omp/agent/extensions/
-   ```
+```sh
+cd herdr-lazuli
+git pull
+node scripts/install.mjs --dry-run   # optional: what would change
+node scripts/install.mjs
+```
 
-   Then restart omp.
+The installer replaces the mod and the files it copies, and keeps what other mods added to the layout and to the
+`layout:lazuli` keys ([What the installer does](#what-the-installer-does)). It prints every key whose action changed
+and the backup folder it made. To go back, install an older commit with `--ref <commit>`, or move the backup's
+`mods/lazuli` and files back into the app home. Backups stay in `~/.cache/herdr-lazuli/backups` until you delete them.
 
-5. Check the mod:
-
-   ```sh
-   herdr-app check ~/.config/herdr-app/mods/lazuli
-   ```
-
-6. Switch to the layout:
-
-   ```sh
-   herdr-app do layout.switch '{"name":"lazuli"}'
-   ```
-
-   `ctrl-shift-l` cycles back through your other layouts.
-
-On its first start lazuli runs the migration once (next section) and, if `swiftc` is there, builds its PDF renderer in
-the background. For macOS notifications, open lazuli's settings (sidebar footer → Settings) and press "Allow
-notifications": macOS asks once.
+Without the installer: move the installed `mods/lazuli` out of `mods/`, then repeat steps 2 to 4 of
+[Without the installer](#without-the-installer). Copying `layouts/lazuli.json` again drops what other mods added to the
+installed layout; add those parts back.
 
 ## Moving from lstack-herdr and cockpit
 
@@ -244,6 +377,7 @@ tab already shows closes the panel.
 | ⌥⌘2 `cmd-alt-2` | `lazuli.go:todo` | To-do in the center |
 | ⌥⌘3 `cmd-alt-3` | `lazuli.go:routines` | Routines in the center |
 | ⌥⌘4 `cmd-alt-4` | `lazuli.go:assistant` | the Assistant in the center |
+| ⌥⌘5 `cmd-alt-5` | `lazuli.go:usage` | Agent Usage in the center |
 | ⌥⌘A `cmd-alt-a` | `lazuli.agent-view` | the work view switches between the panes and the focused agent |
 | ⌥⌘B `cmd-alt-b` | `lazuli.panel` | shows or hides the side panel |
 | ⌘1 `cmd-1` | `lazuli.panel:review` | side panel tab Review |
@@ -261,9 +395,10 @@ tab already shows closes the panel.
 | ⌘G `cmd-g` | `lazuli.pr` | opens the focused agent's pull request |
 | ⌘L `cmd-l` | `lazuli.ticket` | opens the focused agent's ticket: the first tracker link in the PR body, else a `KEY-123` in the branch name |
 
-⌘1–⌘4 replace Herdr's tab selection keys while the lazuli layout is shown; ⌘5–⌘9 still select tabs. Updating from a
-lazuli without the Assistant: copy `layouts/lazuli.json` again (install step 2) and merge `keys.json` again (step 3)
-for its screen and ⌥⌘4.
+⌘1–⌘4 replace Herdr's tab selection keys while the lazuli layout is shown; ⌘5–⌘9 still select tabs. The palette
+command "Agents: Sort" (`lazuli.agents.sort`) switches the sidebar between Spaces and Agents; it has no key. Updating
+from a lazuli without the Assistant or Agent Usage: run the installer again ([Update](#update)) for their screens, ⌥⌘4
+and ⌥⌘5.
 
 ## Settings
 
@@ -280,10 +415,16 @@ are kept.
 | `gh.org` | `[]` | only pull requests in these GitHub organizations; empty means all |
 | `gh.pollSec` | `120` | seconds between GitHub refreshes while the window is active (at least 30); in the background it is 600 |
 | `routines.maxParallel` | `3` | routines running at once |
-| `pins` | `["inbox", "todo", "routines", "assistant"]` | the apps pinned in the sidebar, in order. Settings from before the Assistant gain `"assistant"` once |
+| `pins` | `["inbox", "todo", "routines", "assistant"]` | the apps pinned in the sidebar, in order; `"usage"` (Agent Usage) can be pinned too. Settings from before the Assistant gain `"assistant"` once |
 | `pdf.zoom` | `"fit"` | the zoom a PDF opens at: `"fit"`, `50`, `75`, `100`, `125`, `150` or `200` |
 | `editor` | `"code"` | the external editor command for "Open in editor" (`code`, `cursor`, `zed`, …); a remote folder opens with `--folder-uri vscode-remote://ssh-remote+<host><path>` |
 | `assistant.folder` | `null` | the folder on this Mac the Assistant works in; the screen asks for one while it is unset. A folder the picker reports under `/private` (`/private/tmp/x` for `/tmp/x`) is kept in its short form |
+| `features.agentTasks` | `true` | task lists under the agents in the sidebar, read every 5 seconds while the sidebar shows |
+| `features.machineStats` | `true` | machine stats under each machine in the sidebar |
+| `stats.interval` | `10` | seconds between machine stats reads: `10`, `30` or `60` |
+| `stats.remote` | `false` | read the other connected machines too (those whose layout is ready), by running the read-only stats script on them; off, this Mac only |
+| `features.usage` | `true` | Agent Usage: its screen's spend and limits, the status bar chip and Home's limit bars (Home's spend stays) |
+| `usage.sources` | every tool `true` | `omp`, `claude`, `codex`, `agy`: the tools whose files are read for spend and limits |
 
 ## Assistant
 
@@ -348,9 +489,14 @@ panel's listing, file reads, quick open, `git`, Review's `gh`, the session looku
   `git worktree add -q -b auto/<slug>-<id>` before the run; afterwards, or when you remove a kept worktree in
   Routines, `git worktree remove` (never forced) and `git branch -d`, or `-D` when the branch has no commits of its
   own.
-- `node`: `bin/scan.mjs` (call tree, transcripts, spend, past sessions); `bin/run-agent.mjs` (headless runs, started
-  detached with `hc run --bg`); `bin/html-view.mjs` (the HTML viewer, in a terminal pane split into the file tab).
-  `/usr/bin/which node` finds node's path for `hc run`.
+- `node`: `bin/scan.mjs` (call tree, transcripts, spend, past sessions, and the agents' task lists, context use and
+  limits); `bin/run-agent.mjs` (headless runs, started detached with `hc run --bg`); `bin/html-view.mjs` (the HTML
+  viewer, in a terminal pane split into the file tab). `/usr/bin/which node` finds node's path for `hc run`.
+- Machine stats, on this Mac (and on another machine only with `stats.remote`): `uname -s` once, then `sh -c <script>`
+  at each read. On macOS the script runs `sysctl`, `date`, `mount`, `df` and `awk`, `diskutil` on the first read, and
+  `macmon pipe -s 1` where installed, else `iostat`, `ioreg`, `sed`, `head` and `vm_stat`. On Linux it reads `/proc` and
+  `/sys` with `cat` and `awk`, and runs `df`, `sleep 1`, `grep`, `readlink`, `basename`, and `nvidia-smi` where
+  installed. It changes nothing.
 - Your agent command (`agent.command`, `omp` by default) for headless runs, and `/bin/sh -c <script>` for shell
   routines, both under `run-agent.mjs`. In new tabs, through Herdr: your agent command (Start an agent on it), and a
   past session's resume or fork command (palette, Recap).
@@ -382,7 +528,8 @@ panel's listing, file reads, quick open, `git`, Review's `gh`, the session looku
   `/bin/kill -KILL` (a run's process group), `/bin/sh -c` with `mkdir`, `dirname` and `mv` (writing run files),
   `mkdir -p`, `test -d`, `rm -rf` (run files), `find ~/.cache/lazuli/runs … -mtime +7 -exec rm -rf` (headless runs
   older than 7 days), and once, in the migration, `rm -rf ~/.cache/lstack-herdr`.
-- Started by the Node scripts: `scan.mjs` runs `ps -o tty= -p <pid>`, `ps -t <tty> -o comm=` and `zstd -dc`;
+- Started by the Node scripts: `scan.mjs` runs `ps -o tty= -p <pid>`, `ps -t <tty> -o comm=`, `zstd -dc`, and
+  `lsof -Fn -p <pid>` for a running agy (only the name of the `presence/<id>.lock` it holds is used);
   `run-agent.mjs` runs the run's command in its own process group, with `/opt/homebrew/bin`, `/usr/local/bin`,
   `~/.local/bin` and `~/.claude/local` added to `PATH`; `html-view.mjs` runs `hc label`, `git rev-parse
   --show-toplevel`, `open <url>`, `pbpaste` and `pbcopy`, and starts `chrome-broker.mjs` with node, which runs the
@@ -405,8 +552,17 @@ panel's listing, file reads, quick open, `git`, Review's `gh`, the session looku
 **Reads**, outside its own folders:
 
 - `~/.omp/agent/sessions/`, `~/.omp/agent/terminal-sessions/<tty>`, `~/.claude/projects/`, `~/.claude/sessions/<pid>.json`
-  and `~/.codex/sessions/`: the call tree, transcripts, spend, past sessions and session restore. Of a running Codex,
-  or an OMP without the extension, only the name of the session file it holds open.
+  and `~/.codex/sessions/`: the call tree, transcripts, spend, past sessions, session restore, and the agents' task
+  lists and context use. Of a running Codex, or an OMP without the extension, only the name of the session file it
+  holds open.
+- For the agents and Agent Usage: `~/.claude/tasks/<session>/*.json` (Claude Code's tasks),
+  `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` (agy's steps), and, when they exist,
+  `~/.claude/statusline/.usage-cache.json` (a Claude Code statusline script's cache) and
+  `~/.local/state/herdr-usage/quotas/*.json`; Codex's limits come from its session files. Herdr gives the terminals'
+  labels (`agent.context`, `agent.model`, `agent.effort` and `agent.quota`, or the same under `claude.` or `agy.`, and
+  `codex.quota` or `omp.quota` for a limit). Never opened: a file whose name has `token` in it, `auth.json`,
+  `.credentials.json` or a `.key` file (agy's `antigravity-oauth-token`, Claude Code's `sessions/*.key`), the keychain;
+  `agy usage` and `codex app-server` are never run, and nothing is looked up online.
 - The files and folders you open, the Files panel's folders, and the repositories of your spaces and agents.
 - Once, in the migration: `~/.config/cockpit/todo.md`, `~/.config/cockpit/routines/*.md`, the `.spaces` value of
   `~/.config/cockpit/config.json` and `~/.cache/cockpit/queue.json`.
@@ -424,13 +580,17 @@ panel's listing, file reads, quick open, `git`, Review's `gh`, the session looku
   edits), `cache/img/` (pictures for previews: 20 MB each at most, 200 MB in all), `cache/pdf/` (rendered pages, 300 MB
   at most), `cache/walkthrough/` (finished walkthroughs), `tmp/` (a text file in flight before it is moved into place),
   `relay.json` (herdr-relay's launcher and `PATH`, saved before the status bar turns its autostart off).
-- `~/.cache/lazuli/`: `scan-cache.json`, `run-cache.json`, `usage-cache.json` and `sessions-index.json` (the
-  transcript reader's caches), `recaps/`, `routines/<slug>/<id>.*` and `runs/<id>.*` (run files: command, pid, output,
-  exit), `bin/pdfd-<hash>`, `pdfd-<home>.json` (one per Herdr app home), `chrome.json` (both 0600), `broker.lock`, `chrome-profile/`, `chrome.log`,
-  `broker.log`; Assistant bridge discovery, stable lock, and logs in `assistant/<home8>/v2/` (log rotated at 5 MiB).
+- `~/.cache/lazuli/`: `scan-cache.json`, `run-cache.json`, `usage-cache.json`, `sessions-index.json`,
+  `tasks-cache.json` and `vitals-cache.json` (the transcript reader's caches), `recaps/`, `routines/<slug>/<id>.*` and
+  `runs/<id>.*` (run files: command, pid, output, exit), `bin/pdfd-<hash>`, `pdfd-<home>.json` (one per Herdr app
+  home), `chrome.json` (both 0600), `broker.lock`, `chrome-profile/`, `chrome.log`, `broker.log`; Assistant bridge
+  discovery, stable lock, and logs in `assistant/<home8>/v2/` (log rotated at 5 MiB).
 - `~/.herdr/worktrees/<repo>/auto/<slug>-<id>`: a routine's worktree, removed after the run when it left nothing.
-- Herdr's shared state (`shared.json`): `lazuli.*` keys, among them the open file tabs and the Assistant's selected chat
-  and collapsed groups (`lazuli.assistant.ui`).
+- Herdr's shared state (`shared.json`): `lazuli.*` keys, among them the open file tabs, the Assistant's selected chat
+  and collapsed groups (`lazuli.assistant.ui`), each space's icon (`lazuli.space.icons`) and side panel
+  (`lazuli.panels`), the sidebar's sort (`lazuli.agents.sort`), when you last looked at each agent (`lazuli.seen`), the
+  last machine stats (`lazuli.stats`), and each agent's context use and the limits (`lazuli.vitals`, `lazuli.limits`,
+  for lazuli-office); and Herdr's own `space.colors`, each space's color, shared with Herdr's main layout on purpose.
 - Terminal labels: `lazuli.resume` (what to restore), `lazuli.run`, `lazuli.sidecar`, `lazuli.view` and
   `lazuli.assistant.v2` (a bridge's profile; `lazuli.assistant` for older bridges).
 - What you save, create, rename or delete. A delete goes to the Trash where `/usr/bin/trash` exists.
@@ -474,7 +634,8 @@ allow `gh`, `omp` or `sh`, saving a file, or opening a tab (herdr-relay's `docs/
 To install it:
 
 1. Install herdr-relay as its README describes, then its mirror mod (`herdr-relay install-mod`), and add the entry it
-   prints to the root `floating` list of `~/.config/herdr-app/layouts/lazuli.json`, after `queue`. Check it with
+   prints to the root `floating` list of `~/.config/herdr-app/layouts/lazuli.json`, after `queue`; lazuli's installer
+   keeps that entry when it updates the layout. Check it with
    `herdr-app check ~/.config/herdr-app/mods/herdr-relay-mirror`.
 2. Install the profile; herdr-relay accepts only a regular file with mode 0600:
 
@@ -501,19 +662,26 @@ chip says so. Devices never show the chip.
 ## Limits
 
 - **macOS only.** The PDF renderer is PDFKit, and notifications, picture sizes and the system language use macOS
-  programs. Built on Herdr 0.1.16; other versions are untested.
+  programs. Built on Herdr 0.1.20; versions before 0.1.19 cannot draw the layout, and other versions are untested.
 - **One copy per Herdr app home**, in `mods/lazuli`: the scripts' paths and the commands use that name.
-- **Tabs while the work view shows one agent (⌥⌘A).** Herdr keeps the pane of the agent shown there focused, so a tab
-  without an agent picked in Herdr's tab strip snaps back to that agent's tab. The sidebar switches the work view back
-  to the tab first, so pick such a tab there, or press ⌥⌘A before using the strip.
 - **GitHub only.** Inbox, pull requests and CI come from `gh`; there is no Linear or Jira inbox. ⌘L finds a ticket in
   the PR body or the branch name only.
 - **Routines run only while Herdr runs.** After a restart, a routine that missed runs runs once if its latest missed
   time is within its `catch-up` window (12 hours by default); later than that, a "missed" record is written instead.
   Event triggers are GitHub's alone: `review`, `approved`, `changes`, `opened`, `merged`, `ci-failed`, `ci-passed`,
   `any`.
-- **Spend.** OMP records dollars. Claude Code and Codex record tokens, priced with a table in `core/pricing.js` that is
-  updated by hand; a model missing from it shows tokens, marked unpriced, and long-context surcharges are not counted.
+- **Spend.** OMP records dollars. Claude Code, Codex and agy record tokens, priced with a table in `core/pricing.js`
+  that is updated by hand; a model missing from it shows tokens, marked unpriced (agy's Gemini models: no local file
+  prices them), and long-context surcharges are not counted.
+- **Agent Usage limits** are what local files hold: Codex's session files, a Claude Code statusline script's cache,
+  herdr-usage's quota files and the `agent.quota` label. Without them a tool shows no limits; lazuli never asks a
+  service. A reading over 30 minutes old is dimmed.
+- **Agent list.** Task lists come from OMP, Claude Code and Codex, not agy, and only for agents on this Mac. Context
+  use needs the model's context window: lazuli's table (taken from OMP's model list) or, for Codex, its session file.
+  Gemini models have none, so agy's Gemini sessions show it only when a statusline sets `agent.context`; lazuli's
+  figure for Codex may be a few points above Codex's own meter.
+- **Machine stats** read macOS and Linux machines, not Windows. On a Mac, temperature and power need `macmon`; on Linux,
+  CPU power only where the account can read the RAPL counter.
 - **The call tree reads OMP only.** Claude Code and Codex subagents do not appear. Without the OMP extension, statuses
   come from transcripts and are marked estimated. Herdr keeps 255 records a terminal; the extension sends its session
   record again every 64 subagent reports.
@@ -536,9 +704,14 @@ chip says so. Devices never show the chip.
   `[ERROR]` record; otherwise the chat says the turn ended without a reply.
 - **Files panel:** 500 entries a folder and 5,000 in all. Without `/usr/bin/trash` a delete is permanent, and the
   confirm says so. Moving is by mouse drag (or `files:move`), with no keyboard move; only a link moves to another file
-  system (a file or folder there is refused). On macOS the tree never looks inside a folder the system guards behind a
-  permission prompt (Desktop, Documents, Downloads, Pictures, Movies, Music and Library in your home, anything in
-  `~/Library`, the volumes in `/Volumes`), so those show a plain or named folder icon, never a project's.
+  system (a file or folder there is refused). Files dropped in from outside are copied, never moved, and only in a
+  space on this computer (one on another machine says it is read-only); a name already taken there is refused, never
+  renamed. Nothing is highlighted while such a drag hovers, only the folder a copy goes into, while it runs. A copy has
+  no size limit and no cancel (up to 10 minutes an item), and its `.lazuli-copy-…` holding folder can show as a row
+  meanwhile (or stay after a timeout: delete it there). `files:copy` does the same as a drop. On macOS the tree never
+  looks inside a folder the system guards behind a permission prompt (Desktop, Documents, Downloads, Pictures, Movies,
+  Music and Library in your home, anything in `~/Library`, the volumes in `/Volumes`), so those show a plain or named
+  folder icon, never a project's.
   **Quick open** lists at most 20,000 files (outside git, `find` to depth 6) and shows the best 50.
 - **herdr-relay devices** are read-only (above).
 
@@ -576,6 +749,11 @@ adding text and icons. The design decisions are in [docs/DESIGN.md](docs/DESIGN.
   and its to-do, queue and routine formats; lstack-herdr, lazuli's predecessor, was built on it.
 - [herdr-walkthrough](https://github.com/dmazlum/herdr-walkthrough) by Devrim Mazlum, through cockpit's walkthrough.
 - The [Herdr app](https://herdr.dev): its `files` mod, where the Files panel's tree comes from, and its sidebar glyph.
+- [herdr-powertools](https://github.com/stefanoginella/herdr-powertools) by Stefano Ginella: the machine stats
+  scripts (copied and changed), and the agent list, task lists, machine stats card and usage limits lazuli rebuilt after
+  its mods.
+- lazuli-office (herdr-lazuli-office): the optional companion mod that draws your agents as a pixel office in the side
+  panel.
 - [Lucide](https://github.com/lucide-icons/lucide) and Feather: the icons.
 - [marked](https://github.com/markedjs/marked): the Markdown parser.
 - [Pretendard](https://github.com/orioncactus/pretendard) by Kil Hyung-jin: the UI font.

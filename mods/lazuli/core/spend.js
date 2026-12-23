@@ -1,15 +1,15 @@
-// Usage records of the three agent tools → spend entries, priced and summed per day, week, tool and model
-// (DESIGN A4, ARCHITECTURE §4.3, CONTRACTS "pricing.js and spend.js"). Pure: `bin/scan.mjs` reads the
-// transcripts and calls these per JSON line.
+// Usage records of the four agent tools → spend entries, priced and summed per day, week, tool and model
+// (DESIGN A4, ARCHITECTURE §4.3, CONTRACTS "pricing.js and spend.js", "Spend additions for agy"). Pure:
+// `bin/scan.mjs` reads the transcripts and calls these per JSON line.
 //
-// Entry = {tool: "omp"|"claude"|"codex", model, at, tokens, usd, key}. Tokens = {input, output, cacheRead,
+// Entry = {tool: "omp"|"claude"|"codex"|"agy", model, at, tokens, usd, key}. Tokens = {input, output, cacheRead,
 // cacheWrite, cacheWrite1h}. `key` lets a caller count a repeated record once per file (Claude Code writes
 // one line per content block of a streamed reply, each with the same message id and usage).
 
 import { RATES, rateFor, cost } from "./pricing.js";
 
 const FIELDS = ["input", "output", "cacheRead", "cacheWrite", "cacheWrite1h"];
-const TOOLS = ["omp", "claude", "codex"];
+const TOOLS = ["omp", "claude", "codex", "agy"];
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -95,6 +95,36 @@ export function codexDelta(prev, total_) {
   const out = {};
   for (const f of FIELDS) out[f] = Math.max(0, t[f] - p[f]);
   return out;
+}
+
+const AGY_MODEL_RE = /^(.+)-(minimal|low|medium|high|xhigh|max)$/i;
+
+/** Splits an agy model id into its base model and trailing effort suffix (as written), if any. */
+export function agyModel(id) {
+  if (typeof id !== "string" || !id) return { model: null, effort: null };
+  const m = AGY_MODEL_RE.exec(id);
+  return m ? { model: m[1], effort: m[2] } : { model: id, effort: null };
+}
+
+/** An agy brain transcript record → its entry: a `PLANNER_RESPONSE` record. `input_tokens` excludes cached
+ *  input; `output` combines `output_tokens` and `thinking_tokens`; `key` is `String(step_index)` when an
+ *  integer. Null for any other record. */
+export function agyUsage(record) {
+  if (!isObj(record) || record.type !== "PLANNER_RESPONSE") return null;
+  return {
+    tool: "agy",
+    model: agyModel(record.model).model,
+    at: timeOf(record.created_at),
+    tokens: tokensOf({
+      input: record.input_tokens,
+      output: num(record.output_tokens) + num(record.thinking_tokens),
+      cacheRead: record.cache_read_tokens,
+      cacheWrite: record.cache_creation_tokens,
+      cacheWrite1h: 0,
+    }),
+    usd: null,
+    key: Number.isInteger(record.step_index) ? String(record.step_index) : null,
+  };
 }
 
 /** The entry with its USD: a recorded one is kept, else the tokens at the model's rate, else null

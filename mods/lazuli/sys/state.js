@@ -26,6 +26,39 @@ export const KEY = Object.freeze({
   /** The Hermes local sessions the Assistant made (`local-<64 hex>` ids), so only those are listed and restored:
    *  `{v:1, sessions:[{profile, folder, session, at}]}`, newest first, at most 200 (core/assistant-list.js). */
   assistantOwned: "lazuli.assistant.owned",
+  /** Each space's chosen icon: `{[spaceId]: iconName}` (a name from core/space-mark.js SPACE_ICONS); no entry: no
+   *  icon, so the mark shows the name's leading emoji or first letter. */
+  spaceIcons: "lazuli.space.icons",
+  /** The side panel each space last showed: `{[spaceId]: child | null}`, child being the id of any child of the
+   *  `panel-body` stack: a built-in ("review"|"files"|"changes"|"tree") or one another mod adds to the layout
+   *  (core/panel-ext.js); null: the panel was hidden (core/panel-memory.js, sys/panel-memory.js). */
+  panels: "lazuli.panels",
+  /** The Agent Sidebar's order: "priority" (core/attention.js sections: needs you, done, working, idle) or "space"
+   *  (the space tree); absent or anything else reads as "space". The palette command `lazuli.agents.sort` toggles
+   *  it (CONTRACTS "Agent Sidebar"). */
+  agentsSort: "lazuli.agents.sort",
+  /** Machine stats (sys/machine-stats.js): `{v:1, machines:{[machine | ""]: Sample}}`, "" being this computer
+   *  (CONTRACTS "core/machine-stats.js"); a sample 3 minutes old or older is not shown. */
+  stats: "lazuli.stats",
+  /** Cross-mod, read by lazuli-office: `{v:1, at, by:{[address]:{contextPct, model, effort, at}}}`
+   *  (sys/vitals.js; CONTRACTS "Cross-mod contract: lazuli-office"). */
+  vitals: "lazuli.vitals",
+  /** Cross-mod, read by lazuli-office: `{v:1, at, list:[{tool, window, usedPct, resetsAt, at}]}`
+   *  (sys/limits.js; CONTRACTS "Cross-mod contract: lazuli-office"). */
+  limits: "lazuli.limits",
+});
+
+/** Herdr's own shared keys that lazuli reads and writes on purpose, so a switch of layout keeps them. */
+export const HERDR_KEY = Object.freeze({
+  /** `{[spaceId]: "ansi1".."ansi6" | "#rrggbb"}`: each space's color, the same map Herdr's sheet-side mod keeps. */
+  spaceColors: "space.colors",
+});
+
+/** Shared keys other mods own that lazuli reads; lazuli never writes them (CONTRACTS "Cross-mod contract:
+ *  lazuli-office"). */
+export const PEER_KEY = Object.freeze({
+  /** lazuli-office: `{v:1, by:{[pane]:{role}}}`; views/pane-head.js shows the pane's role as one badge. */
+  officeRoles: "lazuli-office.roles",
 });
 
 /** Store names that have a rev counter and a snapshot file (`data/lazuli/snap/<name>.json`). */
@@ -37,18 +70,21 @@ export const STORE = Object.freeze({
   queue: "queue",
   scan: "scan",
   restore: "restore",
+  limits: "limits",
+  tasks: "tasks",
 });
 
 /** A valid store name: also its snapshot file name. */
 export const STORE_NAME = /^[a-z][a-z0-9-]*$/;
 
 /** Layout node ids the commands act on (§3). */
-export const NODE = Object.freeze({ center: "center", view: "view", panel: "panel", panelBody: "panel-body" });
+export const NODE = Object.freeze({ center: "center", work: "work", view: "view", panel: "panel", panelBody: "panel-body" });
 
 /** Children of the `center` stack. */
-export const CENTER = Object.freeze(["home", "work", "inbox", "todo", "routines", "assistant"]);
+export const CENTER = Object.freeze(["home", "work", "inbox", "todo", "routines", "assistant", "usage"]);
 
-/** Children of the `panel-body` stack; the keys use the same names. */
+/** The built-in children of the `panel-body` stack; the keys use the same names. Other mods may add children to the
+ *  layout (core/panel-ext.js, docs/CONTRACTS.md "Panel extensions"). */
 export const PANELS = Object.freeze(["review", "files", "changes", "tree"]);
 
 /** Which copy handles a command, since every shown copy receives it (F2). */
@@ -69,6 +105,7 @@ export const COMMANDS = Object.freeze({
   "go:todo": OWNER.status,
   "go:routines": OWNER.status,
   "go:assistant": OWNER.status,
+  "go:usage": OWNER.status,
   "agent-view": OWNER.status,
   panel: OWNER.status,
   "panel:review": OWNER.status,
@@ -85,12 +122,16 @@ export const COMMANDS = Object.freeze({
   recap: OWNER.status,
   pr: OWNER.status,
   ticket: OWNER.status,
+  "space-mark": OWNER.status,
+  "agents.sort": OWNER.status,
 });
 
 /** Commands that carry an argument after the prefix: `target:<target>` (notification clicks, §7),
- *  `key:<keystroke>` (test hook, §2), `assistant:<verb>` (the Assistant screen's verbs, to every copy) and
- *  `relay:<verb>` (herdr-relay on, off, status: the status chip's menu, the palette, `herdr-app do`; sys/relay.js). */
-export const PREFIXED = Object.freeze({ "target:": OWNER.status, "key:": OWNER.self, "assistant:": OWNER.self, "relay:": OWNER.status });
+ *  `key:<keystroke>` (test hook, §2), `assistant:<verb>` (the Assistant screen's verbs, to every copy),
+ *  `relay:<verb>` (herdr-relay on, off, status: the status chip's menu, the palette, `herdr-app do`; sys/relay.js) and
+ *  `panel:<child>` (any child of the live `panel-body` stack, such as one another mod adds to the layout; sys/bus.js,
+ *  core/panel-ext.js; the exact built-ins `panel:review` … `panel:tree` match COMMANDS first). */
+export const PREFIXED = Object.freeze({ "target:": OWNER.status, "key:": OWNER.self, "assistant:": OWNER.self, "relay:": OWNER.status, "panel:": OWNER.status });
 
 /** What Herdr itself sends a focusable copy (`pane.go` onto it, a popup over it closed). */
 export const FOCUS = "focus";
@@ -101,7 +142,7 @@ export const ACTIONS = Object.freeze(Object.keys(COMMANDS).map((c) => `${MOD}.${
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 /** A command as nextCommand() delivers it (no `lazuli.` prefix) → `{name, arg, owner}`, or null when
- *  it is not in the table. Prefixed commands are named without the colon: `target`, `key`, `assistant`. */
+ *  it is not in the table. Prefixed commands are named without the colon: `target`, `key`, `assistant`, `panel`. */
 export function parseCommand(command) {
   if (typeof command !== "string") return null;
   if (own(COMMANDS, command)) return { name: command, arg: null, owner: COMMANDS[command] };
@@ -129,6 +170,12 @@ export const LANGUAGE_SETTINGS = Object.freeze(["system", "ko", "en"]);
 export const PDF_ZOOMS = Object.freeze(["fit", 50, 75, 100, 125, 150, 200]);
 /** The pinnable apps, in their default order. A version 1 file gains `assistant` once (see normalizeSettings). */
 export const DEFAULT_PINS = Object.freeze(["inbox", "todo", "routines", "assistant"]);
+/** `stats.interval` choices, seconds between machine stats reads; the first is the default. */
+export const STATS_INTERVALS = Object.freeze([10, 30, 60]);
+/** The tools whose transcripts the Usage view may read (`usage.sources`). */
+export const USAGE_SOURCES = Object.freeze(["omp", "claude", "codex", "agy"]);
+/** `shared(KEY.agentsSort)` values; the first is what anything else reads as. */
+export const AGENT_SORTS = Object.freeze(["space", "priority"]);
 
 /** A fresh copy of the settings used when the file is absent. */
 export function defaultSettings() {
@@ -143,6 +190,9 @@ export function defaultSettings() {
     pdf: { zoom: "fit" },
     editor: "code",
     assistant: { folder: null, debugAgent: null },
+    features: { agentTasks: true, machineStats: true, usage: true },
+    stats: { interval: STATS_INTERVALS[0], remote: false },
+    usage: { sources: Object.fromEntries(USAGE_SOURCES.map((s) => [s, true])) },
   };
 }
 
@@ -154,6 +204,7 @@ const strings = (v) => (Array.isArray(v) ? v.filter((s) => typeof s === "string"
 const argvOrNull = (v) => (Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === "string" && s.trim() !== "") ? [...v] : null);
 const positive = (v) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
 const positiveInt = (v) => (Number.isInteger(v) && v > 0 ? v : null);
+const bool = (v, d) => (typeof v === "boolean" ? v : d);
 
 /** v1 → v2: a file's own pins gain the Assistant once (pins it does not name read as the defaults, which hold it).
  *  A v2 file keeps the person's pins as they are. */
@@ -179,6 +230,10 @@ export function normalizeSettings(raw) {
   const routines = plain(r.routines);
   const pdf = plain(r.pdf);
   const assistant = plain(r.assistant);
+  const features = plain(r.features);
+  const stats = plain(r.stats);
+  const usage = plain(r.usage);
+  const sources = plain(usage.sources);
   return {
     ...r,
     version: SETTINGS_VERSION,
@@ -191,6 +246,24 @@ export function normalizeSettings(raw) {
     pdf: { ...pdf, zoom: PDF_ZOOMS.includes(pdf.zoom) ? pdf.zoom : d.pdf.zoom },
     editor: typeof r.editor === "string" && r.editor.trim() !== "" ? r.editor.trim() : d.editor,
     assistant: { ...assistant, folder: assistantFolder(assistant.folder), debugAgent: argvOrNull(assistant.debugAgent) },
+    features: {
+      ...features,
+      agentTasks: bool(features.agentTasks, d.features.agentTasks),
+      machineStats: bool(features.machineStats, d.features.machineStats),
+      usage: bool(features.usage, d.features.usage),
+    },
+    stats: {
+      ...stats,
+      interval: STATS_INTERVALS.includes(stats.interval) ? stats.interval : d.stats.interval,
+      remote: bool(stats.remote, d.stats.remote),
+    },
+    usage: {
+      ...usage,
+      sources: {
+        ...sources,
+        ...Object.fromEntries(USAGE_SOURCES.map((s) => [s, bool(sources[s], d.usage.sources[s])])),
+      },
+    },
   };
 }
 

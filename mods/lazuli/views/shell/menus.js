@@ -57,6 +57,7 @@ export function spaceItems(space, checkout, folder) {
   return [
     { heading: space.name },
     { label: t("shell.menu.space.rename"), icon: "square-pen", action: { kind: "run", run: "space.rename", args: { id: space.id } } },
+    { label: t("shell.menu.space.mark"), icon: "palette", action: { kind: "space-mark", space: space.id } },
     { label: t("shell.menu.space.newTab"), icon: "plus", action: { kind: "run", run: "tab.new", args: { space: space.id } } },
     ...(checkout
       ? [
